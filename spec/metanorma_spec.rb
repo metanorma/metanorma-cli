@@ -58,9 +58,9 @@ RSpec.describe Metanorma do
     compile_doc(source_file, "-t iso -x html")
     html = file_content("test.html")
 
-    expect(html).to include "font-family: body-font;"
-    expect(html).to include "font-family: header-font;"
-    expect(html).to include "font-family: monospace-font;"
+    expect(html).to include 'font-family: "body-font";'
+    expect(html).to include 'font-family: "header-font";'
+    expect(html).to include 'font-family: "monospace-font";'
   end
 
   it "wraps HTML output" do
