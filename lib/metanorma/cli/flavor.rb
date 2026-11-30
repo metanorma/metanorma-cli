@@ -63,7 +63,7 @@ module Metanorma
         Kernel.require "metanorma/mko"
         Kernel.require "metanorma/mko/model"
         true
-      rescue LoadError
+      rescue LoadError, StandardError
         false
       end
 

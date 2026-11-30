@@ -118,7 +118,7 @@ RSpec.describe "Metanorma" do
         allow(Kernel).to receive(:require).with("metanorma/mko")
           .and_return(false)
         allow(Kernel).to receive(:require).with("metanorma/mko/model")
-          .and_raise(LoadError)
+          .and_raise(NameError)
       end
 
       it "rejects the MKO request" do
@@ -149,6 +149,7 @@ RSpec.describe "Metanorma" do
       end
 
       before do
+        hide_const("Metanorma::Compile::CompileOptions::HARNESS_OUTPUT_FORMATS")
         allow(Metanorma::Registry.instance).to receive(:processors)
           .and_return(iso: processor)
       end
