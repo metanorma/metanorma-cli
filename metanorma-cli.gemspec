@@ -53,7 +53,9 @@ Gem::Specification.new do |spec|
   # spec.add_dependency 'metanorma-mpfa', "~> 0.9.0"
   spec.add_dependency "git", ">= 3.0"
   spec.add_dependency "lutaml-model", "~> 0.8.176"
-  spec.add_dependency "metanorma", "~> 2.5.25"
+  spec.add_dependency "metanorma", "~> 2.5.28"
+  # Metanorma 2.5.28 requires eprun when loading its collection renderer.
+  spec.add_dependency "camertron-eprun", "~> 2.0"
   spec.add_dependency "metanorma-iho", "~> 1.4.8"
   spec.add_dependency "metanorma-itu", "~> 2.9.3"
   spec.add_dependency "liquid", "~> 5"

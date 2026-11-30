@@ -30,6 +30,35 @@ RSpec.describe "Metanorma" do
       expect(output.gsub(/\s+/, " ")).to match(/\bicc asciidoc .*\bjson\b/)
     end
 
+    context "with ISO processor metadata available without its converter" do
+      let(:processor) do
+        Struct.new(:input_format, :output_formats)
+          .new(:asciidoc, { xml: "xml", pdf: "pdf" })
+      end
+
+      before do
+        allow(Metanorma::Registry.instance).to receive(:processors)
+          .and_return(iso: processor)
+      end
+
+      %w(iso icc).each do |flavor|
+        it "lists JSON in the #{flavor} format table" do
+          command = ["list-doctypes", flavor]
+          output = capture_stdout { Metanorma::Cli.start(command) }
+
+          expect(output.gsub(/\s+/, " "))
+            .to match(/\b#{flavor} asciidoc .*\band json\b/)
+        end
+
+        it "lists JSON in the #{flavor} supported extensions" do
+          command = ["list-extensions", flavor]
+          output = capture_stdout { Metanorma::Cli.start(command) }
+
+          expect(output).to match(/^Supported extensions: .*\bjson\b/)
+        end
+      end
+    end
+
     context "without the optional MKO exporter" do
       let(:source) { "sample-file.adoc" }
 

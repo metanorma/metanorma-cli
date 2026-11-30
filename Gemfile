@@ -74,8 +74,6 @@ gem "isodoc", "~> 3.7"
 # the metagem's flavor zoo
 # Exercise JSON output against a released Metanorma.
 gem "metanorma", "~> 2.5.28"
-# Metanorma 2.5.28 requires eprun when loading its collection renderer.
-gem "camertron-eprun", "~> 2.0"
 gem "metanorma-bipm", "~> 2.9"
 gem "metanorma-cc", "~> 2.9"
 gem "metanorma-iec", "~> 2.9"

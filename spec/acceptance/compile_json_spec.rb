@@ -4,8 +4,6 @@ require "tmpdir"
 
 RSpec.describe "Metanorma" do
   describe "compile -x json" do
-    before { skip_without_json_format }
-
     let(:adoc) do
       <<~ADOC
         = Sample Title
@@ -30,13 +28,6 @@ RSpec.describe "Metanorma" do
         File.write(source, adoc)
         compile_json("iso", source)
       end
-    end
-
-    # Skips (not passes) when the installed metanorma has no json output format.
-    def skip_without_json_format
-      return if Metanorma::Compile::CompileOptions::HARNESS_OUTPUT_FORMATS.key?(:json)
-
-      skip "installed metanorma has no json output format"
     end
 
     # A failed compile exits the process (SystemExit), which fails the example.
@@ -67,6 +58,22 @@ RSpec.describe "Metanorma" do
 
     it "keeps the clause titles in the emitted model" do
       expect(clause_titles(doc)).to include("Scope")
+    end
+
+    context "when dispatching to the core compiler" do
+      let(:source) { "spec/fixtures/sample-file.adoc" }
+      let(:compiler) do
+        instance_double(Metanorma::Compile, compile: nil, errors: [])
+      end
+
+      it "passes the ISO flavor and JSON output request to Metanorma" do
+        allow(Metanorma::Compile).to receive(:new).and_return(compiler)
+        command = %w(compile -t iso -x json --no-install-fonts) << source
+        Metanorma::Cli.start(command)
+
+        expect(compiler).to have_received(:compile)
+          .with(source, hash_including(type: "iso", extension_keys: [:json]))
+      end
     end
 
     {
