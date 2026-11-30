@@ -50,7 +50,10 @@ module Metanorma
       # Core offers these to every flavor (json, mko) outside the flavor's
       # own output_formats, so the table reads them from the core.
       def harness_format_keys
-        Metanorma::Compile::CompileOptions::HARNESS_OUTPUT_FORMATS.keys
+        options = Metanorma::Compile::CompileOptions
+        return [] unless defined?(options::HARNESS_OUTPUT_FORMATS)
+
+        options::HARNESS_OUTPUT_FORMATS.keys
       end
 
       def flavor_dictionary_taste(ret)

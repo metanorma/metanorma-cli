@@ -74,11 +74,9 @@ gem "metanorma-utils", "~> 2.0"
 gem "isodoc", "~> 3.7"
 
 # the metagem's flavor zoo
-# TEMPORARY dev pin to metanorma main, which carries the json output format
-# (HARNESS_OUTPUT_FORMATS json, metanorma #728/#731/#753). Restore
-# `gem "metanorma", "~> 2.5"` once a metanorma release ships json.
-gem "metanorma", github: "metanorma/metanorma", branch: "main"
-# This core checkout still loads twitter_cldr and its eprun dependency.
+# Exercise JSON output against a released Metanorma.
+gem "metanorma", "~> 2.5.28"
+# Metanorma 2.5.28 still loads twitter_cldr and its eprun dependency.
 gem "twitter_cldr", "~> 6.14"
 gem "metanorma-bipm", "~> 2.9"
 gem "metanorma-cc", "~> 2.9"

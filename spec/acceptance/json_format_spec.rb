@@ -15,6 +15,18 @@ RSpec.describe "Metanorma" do
       expect(output).to match(/\band json\b/)
     end
 
+    context "when Metanorma has no harness format registry" do
+      before do
+        hide_const("Metanorma::Compile::CompileOptions::HARNESS_OUTPUT_FORMATS")
+      end
+
+      it "still lists the formats registered by the ISO processor" do
+        output = capture_stdout { Metanorma::Cli.start(%w(list-extensions iso)) }
+
+        expect(output).to match(/^Supported extensions: (?!.*\bjson\b)xml, /)
+      end
+    end
+
     context "when the registry exposes a json output format" do
       let(:processor) do
         Struct.new(:input_format, :output_formats)
