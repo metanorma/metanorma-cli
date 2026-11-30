@@ -36,7 +36,7 @@ module Metanorma
       long_desc <<~DESC
         Compile FILENAME to the output formats of its flavor.
 
-        Example: metanorma compile -t iso -x json document.adoc
+        Example: metanorma compile -t itu -x json document.adoc
 
         Run `metanorma list-doctypes` to see the formats each type supports.
       DESC

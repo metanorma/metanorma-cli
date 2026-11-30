@@ -2,10 +2,11 @@ require "spec_helper"
 
 RSpec.describe "Metanorma" do
   describe "json output format" do
-    it "documents `-x json` in compile help" do
+    it "documents JSON output with the ITU flavor in compile help" do
       output = capture_stdout { Metanorma::Cli.start(%w(help compile)) }
 
-      expect(output).to include("metanorma compile -t iso -x json")
+      example = "metanorma compile -t itu -x json document.adoc"
+      expect(output).to include(example)
     end
 
     it "lists json in the iso format table, from the core harness formats" do
