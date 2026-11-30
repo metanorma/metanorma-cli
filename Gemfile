@@ -39,7 +39,6 @@ gem "lutaml-model", "~> 0.8.164" # the fleet convention: pessimistic floor at th
 # initialization, breaking Asciidoctor compile in the cli suite.
 gem "metanorma-plugin-glossarist", "~> 0.5" # standoc main needs the 0.5 preprocessor
 
-
 group :development do
   gem "debug"
   gem "pry"
@@ -68,16 +67,15 @@ gem "metanorma-core", "~> 0.2.7"
 gem "metanorma-taste", "~> 1.1.6"
 gem "metanorma-standoc", "~> 3.5"
 gem "metanorma-iso", "~> 3.5"
-# ISO's theme still uses logos_light, which document 0.5.21 removed.
-gem "metanorma-document", "~> 0.5.4", "< 0.5.21"
+gem "metanorma-document", "~> 0.5.4"
 gem "metanorma-utils", "~> 2.0"
 gem "isodoc", "~> 3.7"
 
 # the metagem's flavor zoo
 # Exercise JSON output against a released Metanorma.
 gem "metanorma", "~> 2.5.28"
-# Metanorma 2.5.28 still loads twitter_cldr and its eprun dependency.
-gem "twitter_cldr", "~> 6.14"
+# Metanorma 2.5.28 requires eprun when loading its collection renderer.
+gem "camertron-eprun", "~> 2.0"
 gem "metanorma-bipm", "~> 2.9"
 gem "metanorma-cc", "~> 2.9"
 gem "metanorma-iec", "~> 2.9"

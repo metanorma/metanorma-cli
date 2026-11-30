@@ -3,6 +3,7 @@ require "spec_helper"
 RSpec.describe "Metanorma" do
   describe "list-extensions" do
     it "lists available extensions for a type" do
+      require_iso_or_pending
       command = %w(list-extensions iso)
       output = capture_stdout { Metanorma::Cli.start(command) }
       expect(output).to include("Supported extensions: xml, presentation, rxl, html")
@@ -18,6 +19,7 @@ RSpec.describe "Metanorma" do
     end
 
     it "lists all extensions if no type specified" do
+      require_iso_or_pending
       command = %w(list-extensions)
       output = capture_stdout { Metanorma::Cli.start(command) }
 

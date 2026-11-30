@@ -8,6 +8,17 @@ module Metanorma
         .and_return(Dir.tmpdir)
     end
 
+    def require_iso_or_pending
+      require "metanorma-iso"
+    rescue LoadError => e
+      from_front_id = e.backtrace.any? { |f| f.include?("/iso/front_id.rb:") }
+      raise unless e.path == "twitter_cldr" && from_front_id
+
+      pending "needs metanorma-iso fix: " \
+              "stale twitter_cldr require in front_id.rb"
+      raise
+    end
+
     # Run +block+ inside a tmpdir populated with the named fixtures.
     # All +fixture_paths+ are relative to <tt>spec/fixtures/</tt>.
     #

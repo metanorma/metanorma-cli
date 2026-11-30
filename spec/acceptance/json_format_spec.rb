@@ -9,19 +9,22 @@ RSpec.describe "Metanorma" do
     end
 
     it "lists json in the iso format table, from the core harness formats" do
+      require_iso_or_pending
       output = capture_stdout { Metanorma::Cli.start(%w(list-doctypes iso)) }
       output.gsub!(/\s+/, " ")
 
-      expect(output).to match(/\band json\b/)
+      expect(output).to match(/\biso asciidoc .*\band json\b/)
     end
 
     it "lists json among the extensions supported by the ICC taste" do
+      require_iso_or_pending
       output = capture_stdout { Metanorma::Cli.start(%w(list-extensions icc)) }
 
       expect(output).to match(/^Supported extensions: .*\bjson\b/)
     end
 
     it "lists json in the ICC format table" do
+      require_iso_or_pending
       output = capture_stdout { Metanorma::Cli.start(%w(list-doctypes icc)) }
 
       expect(output.gsub(/\s+/, " ")).to match(/\bicc asciidoc .*\bjson\b/)
@@ -37,6 +40,7 @@ RSpec.describe "Metanorma" do
       end
 
       it "omits mko from the ISO format table" do
+        require_iso_or_pending
         output = capture_stdout { Metanorma::Cli.start(%w(list-doctypes iso)) }
 
         expect(output).not_to match(/\bmko\b/)
@@ -57,6 +61,7 @@ RSpec.describe "Metanorma" do
       end
 
       it "still lists the formats registered by the ISO processor" do
+        require_iso_or_pending
         output = capture_stdout { Metanorma::Cli.start(%w(list-extensions iso)) }
 
         expect(output).to match(/^Supported extensions: (?!.*\bjson\b)xml, /)
