@@ -37,13 +37,14 @@ module Metanorma
 
       def flavor_dictionary
         Metanorma::Cli.load_flavors
+        harness_keys = harness_format_keys
         ret = {}
         Metanorma::Registry.instance.processors.each do |type_sym, processor|
-          formats = processor.output_formats.keys | harness_format_keys
+          formats = processor.output_formats.keys | harness_keys
           ret[type_sym] = { format_keys: formats,
                             input: processor.input_format }
         end
-        flavor_dictionary_taste(ret)
+        flavor_dictionary_taste(ret, harness_keys.map(&:to_s))
         ret
       end
 
@@ -53,31 +54,39 @@ module Metanorma
         options = Metanorma::Compile::CompileOptions
         return [] unless defined?(options::HARNESS_OUTPUT_FORMATS)
 
-        options::HARNESS_OUTPUT_FORMATS.keys
+        keys = options::HARNESS_OUTPUT_FORMATS.keys
+        keys.delete(:mko) if keys.include?(:mko) && !mko_available?
+        keys
       end
 
-      def flavor_dictionary_taste(ret)
-        # Tastes come from the core flavor table (metanorma-core#18)
-        # when available; fall back to TasteRegister for contexts where
-        # the table has no taste entries registered yet (load-order or
-        # version-skew). Same output shape either way — the specs are
-        # the contract.
-        tastes = if defined?(Metanorma::Core::Flavors) &&
-                   Metanorma::Core::Flavors.available_tastes.any?
-                   Metanorma::Core::Flavors.available_tastes
-                 else
-                   Metanorma::TasteRegister.instance.available_tastes
-                 end
+      def mko_available?
+        Kernel.require "metanorma/mko"
+        Kernel.require "metanorma/mko/model"
+        true
+      rescue LoadError
+        false
+      end
 
-        tastes.each do |taste|
+      def flavor_dictionary_taste(ret, harness_keys)
+        available_tastes.each do |taste|
           format_keys, base_flavor = taste_format_keys(taste)
           next unless ret[base_flavor]
 
-          ret[taste] = { format_keys: format_keys, base_flavor: base_flavor,
+          ret[taste] = { format_keys: Array(format_keys) | harness_keys,
+                         base_flavor: base_flavor,
                          native_keys: ret[base_flavor][:format_keys],
                          input: ret[base_flavor][:input] }
         end
         ret
+      end
+
+      def available_tastes
+        # The core table can be empty until the taste register has booted.
+        tastes = Metanorma::Core::Flavors.available_tastes if
+          defined?(Metanorma::Core::Flavors)
+        return tastes if tastes&.any?
+
+        Metanorma::TasteRegister.instance.available_tastes
       end
 
       def taste_format_keys(type)
@@ -189,6 +198,11 @@ module Metanorma
       end
 
       def compile_document(filename, options)
+        extensions = options[:extensions].to_s.split(",")
+        if extensions.include?("mko") && !mko_available?
+          abort "MKO output requires the metanorma-mko gem"
+        end
+
         Metanorma::Cli.load_flavors
         errors = Metanorma::Cli::Compiler.compile(filename, options)
         errors.each { |error| Util.log(error, :error) }

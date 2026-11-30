@@ -9,11 +9,12 @@ RSpec.describe "Metanorma" do
 
       command = %w(list-extensions icc)
       output = capture_stdout { Metanorma::Cli.start(command) }
-      expect(output).to include("Supported extensions: xml, html, pdf, doc and presentation")
+      expect(output).to include("Supported extensions: xml, html, pdf, doc, " \
+                                "presentation and json")
       expect(output).to include("Base flavor: iso")
       expect(output).to include("Flavor extensions: xml, presentation, rxl, " \
                                 "html, html_alt, doc, docx, pdf, sts, " \
-                                "isosts, sts_html, mko and json")
+                                "isosts, sts_html and json")
     end
 
     it "lists all extensions if no type specified" do
@@ -21,15 +22,15 @@ RSpec.describe "Metanorma" do
       output = capture_stdout { Metanorma::Cli.start(command) }
 
       expect(output).to include("iso: xml, presentation, rxl, html")
-      expect(output).to include("cc: html, doc, xml, presentation, rxl, pdf, " \
-                                "mko and json")
-      expect(output).to include("ietf: rxl, xml, rfc, html, txt, pdf, " \
-                                "mko and json")
+      expect(output).to include("cc: html, doc, xml, presentation, rxl, " \
+                                "pdf and json")
+      expect(output).to include("ietf: rxl, xml, rfc, html, txt, pdf and json")
       expect(output).to include("icc (base flavor: iso): xml, html, pdf, " \
-                                "doc and presentation. (Flavor extensions: " \
+                                "doc, presentation and json. " \
+                                "(Flavor extensions: " \
                                 "xml, presentation, rxl, html, html_alt, " \
-                                "doc, docx, pdf, sts, isosts, sts_html, " \
-                                "mko and json).")
+                                "doc, docx, pdf, sts, isosts, sts_html " \
+                                "and json).")
     end
 
     it "gracefully handles invalid types" do
