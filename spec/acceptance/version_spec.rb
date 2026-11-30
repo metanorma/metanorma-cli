@@ -5,7 +5,6 @@ RSpec.describe "Metanorma" do
     context "with argument" do
       # rubocop:disable RSpec/MultipleExpectations
       it "display version for that backend" do
-        require_iso_or_pending
         command = %w(version -t iso)
         output = capture_stdout { Metanorma::Cli.start(command) }
 
@@ -19,7 +18,6 @@ RSpec.describe "Metanorma" do
     context "without any argument" do
       # rubocop:disable RSpec/ExampleLength, RSpec/MultipleExpectations
       it "display version for dependencies" do
-        require_iso_or_pending
         command = %w(version)
         output = capture_stdout { Metanorma::Cli.start(command) }
 
@@ -40,7 +38,6 @@ RSpec.describe "Metanorma" do
       end
 
       it "not raise error about dependencies" do
-        require_iso_or_pending
         command = %w(version)
         output = capture_stderr { Metanorma::Cli.start(command) }
 

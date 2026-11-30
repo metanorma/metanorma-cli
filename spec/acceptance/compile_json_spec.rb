@@ -32,8 +32,6 @@ RSpec.describe "Metanorma" do
 
     # A failed compile exits the process (SystemExit), which fails the example.
     def compile_json(type, source)
-      require_iso_or_pending if type == "iso"
-
       Dir.mktmpdir("rspec-json-out-") do |out|
         capture_stdout do
           Metanorma::Cli.start(["compile", "-t", type, "-x", "json",
@@ -43,6 +41,9 @@ RSpec.describe "Metanorma" do
         json = File.join(out, "#{File.basename(source, '.adoc')}.json")
         JSON.parse(File.read(json))
       end
+    rescue SystemExit => e
+      raise RSpec::Expectations::ExpectationNotMetError,
+            "JSON compile for #{type} exited with status #{e.status}"
     end
 
     def clause_titles(node)

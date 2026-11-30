@@ -10,7 +10,6 @@ RSpec.describe "Metanorma" do
     end
 
     it "lists json in the iso format table, from the core harness formats" do
-      require_iso_or_pending
       output = capture_stdout { Metanorma::Cli.start(%w(list-doctypes iso)) }
       output.gsub!(/\s+/, " ")
 
@@ -18,14 +17,12 @@ RSpec.describe "Metanorma" do
     end
 
     it "lists json among the extensions supported by the ICC taste" do
-      require_iso_or_pending
       output = capture_stdout { Metanorma::Cli.start(%w(list-extensions icc)) }
 
       expect(output).to match(/^Supported extensions: .*\bjson\b/)
     end
 
     it "lists json in the ICC format table" do
-      require_iso_or_pending
       output = capture_stdout { Metanorma::Cli.start(%w(list-doctypes icc)) }
 
       expect(output.gsub(/\s+/, " ")).to match(/\bicc asciidoc .*\bjson\b/)
@@ -70,10 +67,9 @@ RSpec.describe "Metanorma" do
       end
 
       it "omits mko from the ISO format table" do
-        require_iso_or_pending
         output = capture_stdout { Metanorma::Cli.start(%w(list-doctypes iso)) }
 
-        expect(output).not_to match(/\bmko\b/)
+        expect(output).to match(/^iso\s+asciidoc\s+(?!.*\bmko\b)/)
       end
 
       it "fails an explicit MKO compile" do
@@ -85,14 +81,62 @@ RSpec.describe "Metanorma" do
       end
     end
 
+    context "with the optional MKO exporter" do
+      let(:source) { "spec/fixtures/sample-file.adoc" }
+      let(:compiler) do
+        instance_double(Metanorma::Compile, compile: nil, errors: [])
+      end
+
+      before do
+        allow(Kernel).to receive(:require).and_call_original
+        allow(Kernel).to receive(:require).with("metanorma/mko")
+          .and_return(false)
+        allow(Kernel).to receive(:require).with("metanorma/mko/model")
+          .and_return(false)
+      end
+
+      it "lists MKO alongside JSON when the exporter is already loaded" do
+        output = capture_stdout { Metanorma::Cli.start(%w(list-extensions iso)) }
+
+        expect(output)
+          .to match(/^Supported extensions: (?=.*\bjson\b).*\bmko\b/)
+      end
+
+      it "passes an explicit MKO request to the compiler" do
+        allow(Metanorma::Compile).to receive(:new).and_return(compiler)
+        command = %w(compile -t iso -x json,mko --no-install-fonts) << source
+        Metanorma::Cli.start(command)
+
+        expect(compiler).to have_received(:compile)
+          .with(source, hash_including(extension_keys: %i(json mko)))
+      end
+    end
+
+    context "when the exporter model cannot load" do
+      before do
+        allow(Kernel).to receive(:require).and_call_original
+        allow(Kernel).to receive(:require).with("metanorma/mko")
+          .and_return(false)
+        allow(Kernel).to receive(:require).with("metanorma/mko/model")
+          .and_raise(LoadError)
+      end
+
+      it "rejects the MKO request" do
+        command = %w(compile -t iso -x mko --no-install-fonts)
+        command << "spec/fixtures/sample-file.adoc"
+        expect { Metanorma::Cli.start(command) }
+          .to raise_error(SystemExit, /requires the metanorma-mko gem/)
+      end
+    end
+
     context "when Metanorma has no harness format registry" do
       before do
         hide_const("Metanorma::Compile::CompileOptions::HARNESS_OUTPUT_FORMATS")
       end
 
       it "still lists the formats registered by the ISO processor" do
-        require_iso_or_pending
-        output = capture_stdout { Metanorma::Cli.start(%w(list-extensions iso)) }
+        command = %w(list-extensions iso)
+        output = capture_stdout { Metanorma::Cli.start(command) }
 
         expect(output).to match(/^Supported extensions: (?!.*\bjson\b)xml, /)
       end
