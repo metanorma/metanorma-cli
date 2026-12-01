@@ -35,7 +35,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "expressir", "~> 2.5.0"
   # The taste-chain-aware FlavorLoader (0.2.4 resolves tastes to
   # nonexistent metanorma-<taste> gems) - the floor names the line.
-  spec.add_dependency "metanorma-core", "~> 0.2.14"
+  spec.add_dependency "metanorma-core", "~> 0.2.15"
   spec.add_dependency "mnconvert", "~> 1.89"
   spec.add_dependency "metanorma-release", "~> 0.2.27"
   # spec.add_dependency "thor", "~> 1.5.0" # inherited from vectory
