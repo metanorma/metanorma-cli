@@ -199,7 +199,8 @@ module Metanorma
 
       def compile_document(filename, options)
         extensions = options[:extensions].to_s.split(",")
-        if extensions.include?("mko") && !mko_available?
+        requests_mko = extensions.any? { |ext| ext.strip.casecmp?("mko") }
+        if requests_mko && !mko_available?
           abort "MKO output requires the metanorma-mko gem"
         end
 

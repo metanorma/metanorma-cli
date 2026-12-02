@@ -72,11 +72,13 @@ RSpec.describe "Metanorma" do
         expect(output).to match(/^iso\s+asciidoc\s+(?!.*\bmko\b)/)
       end
 
-      it "fails an explicit MKO compile" do
-        with_fixture_in_tmpdir(source) do
-          command = %w(compile -t iso -x mko --no-install-fonts) << source
-          expect { Metanorma::Cli.start(command) }
-            .to raise_error(SystemExit, /requires the metanorma-mko gem/)
+      ["mko", "json, mko", "MKO"].each do |formats|
+        it "rejects #{formats.inspect} with the MKO dependency message" do
+          with_fixture_in_tmpdir(source) do
+            command = %w(compile -t iso --no-install-fonts -x)
+            expect { Metanorma::Cli.start(command + [formats, source]) }
+              .to raise_error(SystemExit, /requires the metanorma-mko gem/)
+          end
         end
       end
     end
