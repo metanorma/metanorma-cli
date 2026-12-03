@@ -53,7 +53,7 @@ Gem::Specification.new do |spec|
   # spec.add_dependency 'metanorma-mpfa', "~> 0.9.0"
   spec.add_dependency "git", ">= 3.0"
   spec.add_dependency "lutaml-model", "~> 0.8.176"
-  spec.add_dependency "metanorma", "~> 2.5.30"
+  spec.add_dependency "metanorma", "~> 2.5.31"
   spec.add_dependency "metanorma-iho", "~> 1.4.11"
   spec.add_dependency "metanorma-itu", "~> 2.9.4"
   spec.add_dependency "liquid", "~> 5.14.0"
