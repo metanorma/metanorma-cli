@@ -21,15 +21,22 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
+        # `prefix` is the variant prefix metanorma-docker's metadata-action
+        # flavor puts on every published variant tag, so the versioned tag of
+        # a released image is always `${prefix}${version}` — the floating
+        # `image` is only the fallback for a version that was never published.
         platform:
           - name: ruby
             image: metanorma/metanorma:latest
+            prefix: ''
             bundle_path: /usr/local/bundle/Gemfile.lock
           - name: ubuntu
             image: metanorma/metanorma:ubuntu-latest
+            prefix: ubuntu-
             bundle_path: /usr/local/bundle/Gemfile.lock
           - name: alpine
             image: metanorma/metanorma:alpine-latest
+            prefix: alpine-
             bundle_path: /usr/local/bundle/Gemfile.lock
       fail-fast: false
 
@@ -58,18 +65,21 @@ jobs:
           PLATFORM="${{ matrix.platform.name }}"
           VERSION="${{ steps.version.outputs.version }}"
 
-          # Try version-specific tag first, then fall back to latest
+          # The images the cli release published are the source of truth: try
+          # the versioned tag of this variant first, and fall back to the
+          # floating tag only when that version was never published. The
+          # published tags carry no `v` prefix (metadata-action `{{version}}`
+          # strips it), so `steps.version.outputs.tag` (which is `v`-prefixed
+          # for the GitHub release) must not be used as an image tag.
+          VERSIONED_IMAGE="metanorma/metanorma:${{ matrix.platform.prefix }}${VERSION}"
           IMAGE_TAG="${{ matrix.platform.image }}"
-          if [ "$PLATFORM" = "ruby" ]; then
-            # For ruby platform, try version-specific tag
-            VERSIONED_IMAGE="metanorma/metanorma:${{ steps.version.outputs.tag }}"
-            if docker pull "$VERSIONED_IMAGE" 2>/dev/null; then
-              IMAGE_TAG="$VERSIONED_IMAGE"
-              echo "Using versioned image: $IMAGE_TAG"
-            else
-              echo "Versioned image not found, using latest: $IMAGE_TAG"
-            fi
+          if docker pull "$VERSIONED_IMAGE" 2>/dev/null; then
+            IMAGE_TAG="$VERSIONED_IMAGE"
+            echo "Using versioned image: $IMAGE_TAG"
+          else
+            echo "⚠️ Versioned image ${VERSIONED_IMAGE} not published, falling back to floating tag: $IMAGE_TAG"
           fi
+          echo "image=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
 
           echo "Pulling Docker image: $IMAGE_TAG"
           if docker pull "$IMAGE_TAG"; then
@@ -111,6 +121,7 @@ jobs:
           cat "${LOCK_FILE}.sha256"
 
       - name: Upload ${{ matrix.platform.name }} artifacts to release
+        id: upload
         if: steps.extract.outputs.success == 'true' && github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
@@ -118,6 +129,23 @@ jobs:
           files: |
             ${{ steps.extract.outputs.lock_file }}
             ${{ steps.extract.outputs.lock_file }}.sha256
+
+      # action-gh-release publishes `url`/`id`/`upload_url`/`assets` outputs,
+      # but the step above had no id, so nothing could read them and the run
+      # reported success while the release carried no docker lock at all.
+      # Bind the outputs here and fail loudly when the upload attached nothing.
+      - name: Verify uploaded ${{ matrix.platform.name }} assets
+        if: steps.extract.outputs.success == 'true' && github.event_name != 'pull_request'
+        env:
+          UPLOADED_ASSETS: ${{ steps.upload.outputs.assets }}
+          RELEASE_URL: ${{ steps.upload.outputs.url }}
+        run: |
+          echo "Release: ${RELEASE_URL}"
+          echo "Uploaded assets: ${UPLOADED_ASSETS}"
+          if [ -z "${UPLOADED_ASSETS}" ] || [ "${UPLOADED_ASSETS}" = "[]" ]; then
+            echo "❌ Upload step attached no release assets for ${{ matrix.platform.name }}"
+            exit 1
+          fi
 
       - name: Platform summary
         run: |
@@ -241,6 +269,7 @@ jobs:
           Get-Content "$LOCK_FILE.sha256"
 
       - name: Upload Windows artifacts to release
+        id: upload
         if: steps.extract.outputs.success == 'true' && github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
@@ -248,6 +277,19 @@ jobs:
           files: |
             ${{ steps.extract.outputs.lock_file }}
             ${{ steps.extract.outputs.lock_file }}.sha256
+
+      - name: Verify uploaded Windows assets
+        if: steps.extract.outputs.success == 'true' && github.event_name != 'pull_request'
+        env:
+          UPLOADED_ASSETS: ${{ steps.upload.outputs.assets }}
+          RELEASE_URL: ${{ steps.upload.outputs.url }}
+        run: |
+          echo "Release: ${env:RELEASE_URL}"
+          echo "Uploaded assets: ${env:UPLOADED_ASSETS}"
+          if ([string]::IsNullOrEmpty(${env:UPLOADED_ASSETS}) -or ${env:UPLOADED_ASSETS} -eq "[]") {
+            Write-Host "❌ Upload step attached no release assets for windows"
+            exit 1
+          }
 
       - name: Windows summary
         run: |
@@ -285,15 +327,33 @@ jobs:
           echo "tag=v${VERSION}" >> $GITHUB_OUTPUT
 
       - name: Final summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          echo "🐳 Docker artifacts extraction completed for version: ${{ steps.version.outputs.tag }}"
-          echo "🔗 Check the release at: https://github.com/metanorma/metanorma-cli/releases/tag/${{ steps.version.outputs.tag }}"
-          echo ""
-          echo "Expected artifacts:"
-          echo "  • metanorma-cli-*-docker-ruby.lock"
-          echo "  • metanorma-cli-*-docker-ubuntu.lock"
-          echo "  • metanorma-cli-*-docker-alpine.lock"
-          echo "  • metanorma-cli-*-docker-windows.lock"
-          echo "  • SHA256 checksums for all lock files"
-          echo ""
-          echo "Note: Some artifacts may be missing if corresponding Docker images are not yet available."
+          echo "🐳 Docker artifacts extraction for version: ${RELEASE_TAG}"
+          echo "🔗 Release: https://github.com/${REPO}/releases/tag/${RELEASE_TAG}"
+
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            echo "🧪 PR mode: nothing is uploaded, skipping the release readback"
+            exit 0
+          fi
+
+          # The release is the only authority on what was actually attached.
+          # The per-platform jobs cannot hand their results over: a matrix
+          # overwrites a single job output with whichever leg finished last,
+          # so this job reads the release back instead.
+          ASSETS="$(gh api "repos/${REPO}/releases/tags/${RELEASE_TAG}" --jq '[.assets[].name] | sort | join("\n")')"
+          DOCKER_ASSETS="$(printf '%s\n' "${ASSETS}" | grep -- '-docker-' || true)"
+
+          echo "Release assets:"
+          printf '%s\n' "${ASSETS}"
+          echo "Docker lock assets:"
+          printf '%s\n' "${DOCKER_ASSETS}"
+
+          if [ -z "${DOCKER_ASSETS}" ]; then
+            echo "❌ The release carries no docker lock artifact: the extraction legs attached nothing"
+            exit 1
+          fi
