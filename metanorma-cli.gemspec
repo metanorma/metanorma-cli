@@ -66,8 +66,9 @@ Gem::Specification.new do |spec|
   spec.add_dependency "metanorma-oiml", ">= 0.1.0"
   spec.add_dependency "canon", ">= 0.2.12"
   spec.add_dependency "relaton", "~> 3.1.18"
-  # the coordinated isodoc candidate carries the bibrender nil-guard (isodoc#852)
-  spec.add_dependency "isodoc", "~> 3.7.28"
+  # the number-authority plumbing for the formatter (isodoc#969) and the
+  # bibrender nil-guard before it (isodoc#852)
+  spec.add_dependency "isodoc", "~> 3.7.36"
   spec.add_dependency "socksify"
   spec.add_dependency "suma", "~> 0.5.45"
   # Bundled gem required directly by lib code: uri in cli/generator.rb (metanorma/metanorma#669)
