@@ -13,6 +13,16 @@ SimpleCov.start do
 end
 
 require "bundler/setup"
+
+# rhoella's platform builds do not locate the rhoella-cldr data package on
+# their own (rhoella/rhoella#57); the sample compiles abort without it.
+# Subprocesses (the samples run through the CLI) inherit this.
+ENV["RHOELLA_CLDR_DATA"] ||= begin
+  File.join(Gem::Specification.find_by_name("rhoella-cldr").gem_dir, "data")
+rescue Gem::LoadError
+  nil
+end
+
 require "rspec-command"
 require "metanorma/cli"
 require "fileutils"
