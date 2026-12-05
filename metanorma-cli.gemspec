@@ -56,7 +56,6 @@ Gem::Specification.new do |spec|
   spec.add_dependency "metanorma", "~> 2.5.34"
   spec.add_dependency "metanorma-iho", "~> 1.4.14"
   spec.add_dependency "metanorma-itu", "~> 2.9.10"
-  spec.add_dependency "liquid", "~> 5.14.0"
   spec.add_dependency "metanorma-ieee", "~> 1.7.6"
   spec.add_dependency "metanorma-jis", "~> 1.2.10"
   spec.add_dependency "metanorma-ogc", "~> 2.10.4"
