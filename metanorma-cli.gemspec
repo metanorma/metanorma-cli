@@ -52,7 +52,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "metanorma-taste", "~> 1.1.32"
   # spec.add_dependency 'metanorma-mpfa', "~> 0.9.0"
   spec.add_dependency "git", ">= 3.0"
-  spec.add_dependency "lutaml-model", "~> 0.8.176"
+  spec.add_dependency "lutaml-model", "~> 0.8.211"
   spec.add_dependency "metanorma", "~> 2.5.34"
   spec.add_dependency "metanorma-iho", "~> 1.4.14"
   spec.add_dependency "metanorma-itu", "~> 2.9.10"
@@ -64,10 +64,10 @@ Gem::Specification.new do |spec|
   # document-transformer hook lazily requires this gem
   spec.add_dependency "metanorma-oiml", "~> 0.1.9"
   spec.add_dependency "canon", ">= 0.2.12"
-  spec.add_dependency "relaton", "~> 3.1.18"
+  spec.add_dependency "relaton", "~> 3.1.22"
   # the number-authority plumbing for the formatter (isodoc#969) and the
   # bibrender nil-guard before it (isodoc#852)
-  spec.add_dependency "isodoc", "~> 3.7.37"
+  spec.add_dependency "isodoc", "~> 3.7.46"
   spec.add_dependency "socksify"
   spec.add_dependency "suma", "~> 0.5.45"
   # Bundled gem required directly by lib code: uri in cli/generator.rb (metanorma/metanorma#669)
