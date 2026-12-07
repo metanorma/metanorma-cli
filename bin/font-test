@@ -16,8 +16,12 @@ Fontist::Formula.update_formulas_repo
 def taste_fonts(flavor)
   require "metanorma-taste"
   config = Metanorma::TasteRegister.get_config(flavor.to_sym)
-  fonts = config&.base_override&.value_attributes&.fonts
-  fonts&.split(";")&.map(&:strip)&.reject(&:empty?)
+  override = config&.base_override
+  fonts = override&.value_attributes&.fonts
+  return fonts.split(";").map(&:strip).reject(&:empty?) if fonts
+
+  # A taste whose fonts are declared as a manifest (family => weights)
+  override&.fonts_manifest&.keys
 rescue Metanorma::TasteRegister::UnknownTasteError, LoadError
   nil
 end
