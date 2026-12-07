@@ -64,7 +64,7 @@ Gem::Specification.new do |spec|
   # document-transformer hook lazily requires this gem
   spec.add_dependency "metanorma-oiml", "~> 0.1.9"
   spec.add_dependency "canon", ">= 0.2.12"
-  spec.add_dependency "relaton", "~> 3.1.22"
+  spec.add_dependency "relaton", "~> 3.1.24"
   # the number-authority plumbing for the formatter (isodoc#969) and the
   # bibrender nil-guard before it (isodoc#852)
   spec.add_dependency "isodoc", "~> 3.7.46"
