@@ -48,7 +48,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "metanorma-generic", "~> 3.5.5"
   spec.add_dependency "metanorma-iec", "~> 2.9.8"
   spec.add_dependency "metanorma-ribose", "~> 2.9.4"
-  spec.add_dependency "metanorma-standoc", "~> 3.5.42"
+  spec.add_dependency "metanorma-standoc", "~> 3.5.48"
   spec.add_dependency "metanorma-taste", "~> 1.1.32"
   # spec.add_dependency 'metanorma-mpfa', "~> 0.9.0"
   spec.add_dependency "git", ">= 3.0"
