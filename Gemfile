@@ -34,7 +34,7 @@ gem "git", "~> 6.0"
 gem "xmi", "~> 0.7"
 gem "lutaml", ">= 0.11.2"
 gem "ogc-gml", "1.1.0"
-gem "lutaml-model", "~> 0.8.164" # the fleet convention: pessimistic floor at the latest patch
+gem "lutaml-model", "~> 0.8.211" # the fleet convention: pessimistic floor at the latest patch
 # Pin glossarist plugin: 0.3.10 freezes its preprocessor after
 # initialization, breaking Asciidoctor compile in the cli suite.
 gem "metanorma-plugin-glossarist", "~> 0.5" # standoc main needs the 0.5 preprocessor
@@ -69,7 +69,7 @@ gem "metanorma-standoc", "~> 3.5.42"
 gem "metanorma-iso", "~> 3.5"
 gem "metanorma-document", "~> 0.5.4"
 gem "metanorma-utils", "~> 2.0"
-gem "isodoc", "~> 3.7"
+gem "isodoc", "~> 3.7.46"
 
 # the metagem's flavor zoo
 gem "metanorma", "~> 2.5"
