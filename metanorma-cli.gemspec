@@ -30,7 +30,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "fontist", "~> 3.0.32"
   spec.add_dependency "git", "~> 6.0"
   spec.add_dependency "isodoc", "~> 3.7.46"
-  spec.add_dependency "lutaml-model", "~> 0.8.214", "!= 0.8.215"
+  spec.add_dependency "lutaml-model", "~> 0.8.217"
   spec.add_dependency "metanorma", "~> 2.5.34"
   spec.add_dependency "metanorma-bipm", "~> 2.9.6"
   spec.add_dependency "metanorma-cc", "~> 2.9.6"
