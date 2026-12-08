@@ -2,6 +2,12 @@ require "spec_helper"
 
 RSpec.describe "Metanorma" do
   describe "list-extensions" do
+    before do
+      allow(Kernel).to receive(:require).and_call_original
+      allow(Kernel).to receive(:require).with("metanorma/mko")
+        .and_raise(LoadError)
+    end
+
     it "lists available extensions for a type" do
       command = %w(list-extensions iso)
       output = capture_stdout { Metanorma::Cli.start(command) }

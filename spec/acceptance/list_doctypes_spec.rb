@@ -2,6 +2,12 @@ require "spec_helper"
 
 RSpec.describe "Metanorma" do
   describe "list-doctypes" do
+    before do
+      allow(Kernel).to receive(:require).and_call_original
+      allow(Kernel).to receive(:require).with("metanorma/mko")
+        .and_raise(LoadError)
+    end
+
     context "without any type specified" do
       it "list details for supported doctypes" do
         command = %w(list-doctypes)
