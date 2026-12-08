@@ -198,16 +198,21 @@ module Metanorma
       end
 
       def compile_document(filename, options)
-        extensions = options[:extensions].to_s.split(",")
-        requests_mko = extensions.any? { |ext| ext.strip.casecmp?("mko") }
-        if requests_mko && !mko_available?
-          abort "MKO output requires the metanorma-mko gem"
-        end
-
+        check_mko_exporter(options[:extensions])
         Metanorma::Cli.load_flavors
         errors = Metanorma::Cli::Compiler.compile(filename, options)
         errors.each { |error| Util.log(error, :error) }
         abort if errors.any?
+      end
+
+      def check_mko_exporter(extensions)
+        requests_mko = extensions.to_s.split(",").any? do |extension|
+          extension.strip.casecmp?("mko")
+        end
+        return unless requests_mko
+        return if mko_available?
+
+        abort "MKO output requires the metanorma-mko gem"
       end
 
       def export_config_flavor(type)
