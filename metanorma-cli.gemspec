@@ -25,53 +25,42 @@ Gem::Specification.new do |spec|
   spec.require_paths = ["lib"]
   spec.required_ruby_version = Gem::Requirement.new(">= 3.3.0")
 
-  # The newest STABLE of these seven still subclasses the removed Relaton::Render::Parse
-  # at require time (relaton-render#148); the prerelease floors pair every
-  # resolution with the shim-free generation.
-  spec.add_dependency "metanorma-ietf", "~> 3.7.28"
-  spec.add_dependency "metanorma-iso", "~> 3.5.49"
-  spec.add_dependency "metanorma-plugin-lutaml", "~> 0.7.97"
-  spec.add_dependency "metanorma-document", "~> 0.5.29"
+  spec.add_dependency "canon", ">= 0.2.12"
   spec.add_dependency "expressir", "~> 2.5.0"
-  # The taste-chain-aware FlavorLoader (0.2.4 resolves tastes to
-  # nonexistent metanorma-<taste> gems) - the floor names the line.
-  spec.add_dependency "metanorma-core", "~> 0.2.15"
-  spec.add_dependency "mnconvert", "~> 1.89"
-  spec.add_dependency "metanorma-release", "~> 0.2.28"
-  # spec.add_dependency "thor", "~> 1.5.0" # inherited from vectory
-  # revived flavors: floor the candidates that carry the coordinated fixes
-  spec.add_dependency "metanorma-gb", "~> 1.5.16"
-  spec.add_dependency "metanorma-un", "~> 0.12.26"
-  spec.add_dependency "metanorma-m3aawg", "~> 2.2.10"
+  spec.add_dependency "fontist", "~> 3.0.32"
+  spec.add_dependency "git", "~> 6.0"
+  spec.add_dependency "isodoc", "~> 3.7.46"
+  spec.add_dependency "lutaml-model", "~> 0.8.214"
+  spec.add_dependency "metanorma", "~> 2.5.34"
   spec.add_dependency "metanorma-bipm", "~> 2.9.6"
   spec.add_dependency "metanorma-cc", "~> 2.9.6"
+  spec.add_dependency "metanorma-core", "~> 0.2.15"
+  spec.add_dependency "metanorma-document", "~> 0.5.29"
+  spec.add_dependency "metanorma-gb", "~> 1.5.16"
   spec.add_dependency "metanorma-generic", "~> 3.5.5"
   spec.add_dependency "metanorma-iec", "~> 2.9.8"
+  spec.add_dependency "metanorma-ieee", "~> 1.7.6"
+  spec.add_dependency "metanorma-ietf", "~> 3.7.28"
+  spec.add_dependency "metanorma-iho", "~> 1.4.14"
+  spec.add_dependency "metanorma-iso", "~> 3.5.49"
+  spec.add_dependency "metanorma-itu", "~> 2.9.10"
+  spec.add_dependency "metanorma-jis", "~> 1.2.10"
+  spec.add_dependency "metanorma-m3aawg", "~> 2.2.10"
+  spec.add_dependency "metanorma-ogc", "~> 2.10.4"
+  spec.add_dependency "metanorma-oiml", "~> 0.1.9"
+  spec.add_dependency "metanorma-plateau", "~> 1.3.10"
+  spec.add_dependency "metanorma-plugin-lutaml", "~> 0.7.97"
+  spec.add_dependency "metanorma-release", "~> 0.2.28"
   spec.add_dependency "metanorma-ribose", "~> 2.9.4"
   spec.add_dependency "metanorma-standoc", "~> 3.5.48"
   spec.add_dependency "metanorma-taste", "~> 1.1.32"
-  # spec.add_dependency 'metanorma-mpfa', "~> 0.9.0"
-  spec.add_dependency "git", ">= 3.0"
-  spec.add_dependency "lutaml-model", "~> 0.8.211"
-  spec.add_dependency "metanorma", "~> 2.5.34"
-  spec.add_dependency "metanorma-iho", "~> 1.4.14"
-  spec.add_dependency "metanorma-itu", "~> 2.9.10"
-  spec.add_dependency "metanorma-ieee", "~> 1.7.6"
-  spec.add_dependency "metanorma-jis", "~> 1.2.10"
-  spec.add_dependency "metanorma-ogc", "~> 2.10.4"
-  spec.add_dependency "metanorma-plateau", "~> 1.3.10"
-  # OIML publications (B/D/G/R/V series): the oiml taste's
-  # document-transformer hook lazily requires this gem
-  spec.add_dependency "metanorma-oiml", "~> 0.1.9"
-  spec.add_dependency "canon", ">= 0.2.12"
-  spec.add_dependency "relaton", "~> 3.1.24"
-  # the number-authority plumbing for the formatter (isodoc#969) and the
-  # bibrender nil-guard before it (isodoc#852)
-  spec.add_dependency "isodoc", "~> 3.7.46"
+  spec.add_dependency "metanorma-un", "~> 0.12.26"
+  spec.add_dependency "metanorma-utils", "~> 2.0"
+  spec.add_dependency "mnconvert", "~> 1.89"
+  spec.add_dependency "relaton", "~> 3.1.30"
   spec.add_dependency "socksify"
   spec.add_dependency "suma", "~> 0.5.45"
-  # Bundled gem required directly by lib code: uri in cli/generator.rb (metanorma/metanorma#669)
+  spec.add_dependency "thor"
   spec.add_dependency "uri"
-  # spec.metadata["rubygems_mfa_required"] = "true"
-  # NOBODY UNCOMMENTS THIS WITHOUT EXPLAINING TO ME HOW TO USE MFA
+  spec.add_dependency "uuidtools"
 end
