@@ -78,7 +78,9 @@ RSpec.describe "figure resolution in schema documents" do # rubocop:disable RSpe
     expect(html).not_to include("images/images/")
     # No raw build-path or ../ composition leaks into the output.
     expect(html).not_to include("../schemas/")
-    # The staged copy sits where the document's imagesdir resolves.
-    expect(File.file?(File.join(root, "images", "armexpg1.svg"))).to be(true)
+    # The staged copy serves the one compile: the figure is embedded
+    # above, and the source tree keeps no untracked copy when the
+    # compile ends (metanorma-plugin-lutaml#371).
+    expect(File.file?(File.join(root, "images", "armexpg1.svg"))).to be(false)
   end
 end
