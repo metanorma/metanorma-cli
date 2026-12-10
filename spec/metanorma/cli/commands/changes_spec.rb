@@ -132,6 +132,47 @@ RSpec.describe Metanorma::Cli::Commands::Changes, :aggregate_failures do
     expect(output).to include("b-500 (modified)", "no new amendment record")
   end
 
+  context "with a renamed unit folder" do
+    before do
+      git("config", "diff.renames", "true")
+      git("mv", "sections/b-500", "sections/b-600")
+      commit_and_tag("renamed")
+    end
+
+    it "reports both units when Git detects a folder rename" do
+      units = report_between("ed10", "renamed")["units"]
+      expect(units.to_h { |u| [u["unit"], u["status"]] })
+        .to eq("b-500" => "removed", "b-600" => "added")
+    end
+  end
+
+  it "accepts a ref that also names a working-tree path" do
+    write("ed10", "Edition notes\n")
+    write("sections/b-500/en.adoc", "Amended section\n")
+    commit_and_tag("amended")
+
+    expect(report_between("ed10", nil)["units"].map { |u| u["unit"] })
+      .to eq(["b-500"])
+  end
+
+  context "with nested includes and only a register change" do
+    before do
+      write("part-b/document.adoc", "include::nested.adoc[]\n")
+      write("part-b/nested.adoc", "include::../sections/b-400/en.adoc[]\n")
+      commit_and_tag("nested")
+      write("sections/b-400/updates.yaml", register("B-400", first, second))
+      commit_and_tag("registered")
+    end
+
+    it "rebuilds the document including the changed unit" do
+      data = report_between("nested", nil, manifest: "collection.yml")
+      expect(data["documents"]).to eq [
+        { "file" => "part-b/document.adoc",
+          "sources" => ["sections/b-400/en.adoc"] },
+      ]
+    end
+  end
+
   context "with one unit removed and one added" do
     before do
       FileUtils.rm_rf(File.join(repo, "sections/b-500"))

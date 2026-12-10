@@ -58,7 +58,8 @@ module Metanorma
         private
 
         def changed_paths
-          out, ok = git("diff", "--name-only", "-z", @from, @to)
+          out, ok = git("diff", "--no-renames", "--name-only", "-z",
+                        @from, @to, "--")
           raise "git diff #{@from} #{@to} failed" unless ok
 
           out.split("\0").reject(&:empty?)
