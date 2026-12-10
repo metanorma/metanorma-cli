@@ -192,6 +192,32 @@ RSpec.describe Metanorma::Cli::Commands::Changes, :aggregate_failures do
     end
   end
 
+  context "with update units at the repository root" do
+    before do
+      write("sections/updates.yaml", register("B", second))
+      write("part-b/document.adoc", "include::../sections/b-400/en.adoc[]\n")
+      commit_and_tag("root-layout")
+      write("sections/updates.yaml", register("B", second, first))
+      write("README.adoc", "Repository notes\n")
+      commit_and_tag("root-amended")
+    end
+
+    let(:unit) do
+      a_hash_including(
+        "unit" => "sections", "path" => "sections", "status" => "modified",
+        "records" => [a_hash_including("anchor" => "B", "sequence" => 1)]
+      )
+    end
+
+    it "reports the changed top-level folder and its dependent document" do
+      data = report_between("root-layout", nil, units_dir: ".",
+                                                manifest: "collection.yml")
+      expect(data["units"]).to match([unit])
+      expect(data["documents"].map { |doc| doc["file"] })
+        .to eq(["part-b/document.adoc"])
+    end
+  end
+
   context "with one unit removed and one added" do
     before do
       FileUtils.rm_rf(File.join(repo, "sections/b-500"))

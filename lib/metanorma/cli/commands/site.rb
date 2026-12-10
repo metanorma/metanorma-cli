@@ -95,6 +95,7 @@ module Metanorma
         # resolve them relative to the site manifest's directory.
         def generate(manifest_path = nil)
           my_options = options.dup # because options is not modifiable
+          Cli::Collection.validate_changed_since!(my_options[:changed_since])
 
           base_path = calculate_base_path!(my_options, manifest_path).realpath
 
@@ -106,6 +107,8 @@ module Metanorma
             filter_compile_options(my_options),
           )
           UI.say("Site has been generated at #{options[:output_dir]}")
+        rescue Cli::Collection::UnsupportedChangedSinceError => e
+          UI.say(e.message)
         rescue Cli::Errors::InvalidManifestFileError
           UI.error("Invalid data in: #{options[:config]}")
         end

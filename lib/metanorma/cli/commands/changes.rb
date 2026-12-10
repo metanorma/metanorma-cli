@@ -33,7 +33,8 @@ module Metanorma
           @to = to || "HEAD"
           @options = options
           @repo = File.expand_path(options[:repo] || ".")
-          @units_dir = clean(options[:units_dir] || "sections")
+          units_dir = clean(options[:units_dir] || "sections")
+          @unit_prefix = units_dir == "." ? "" : "#{units_dir}/"
           @register = options[:register] || "updates.yaml"
         end
 
@@ -68,15 +69,16 @@ module Metanorma
         # A unit is a folder directly under the units directory; files
         # lying in the units directory itself belong to no unit.
         def changed_units(paths)
-          prefix = "#{@units_dir}/"
           paths.filter_map do |p|
-            rest = p.delete_prefix(prefix)
-            rest.split("/").first if p.start_with?(prefix) && rest.include?("/")
+            next unless p.start_with?(@unit_prefix)
+
+            rest = p.delete_prefix(@unit_prefix)
+            rest.split("/").first if rest.include?("/")
           end.uniq.sort.map { |name| unit_entry(name) }
         end
 
         def unit_entry(name)
-          path = "#{@units_dir}/#{name}"
+          path = "#{@unit_prefix}#{name}"
           { "unit" => name, "path" => path, "status" => unit_status(path),
             "records" => new_records(records_at(@from, path),
                                      records_at(@to, path)) }

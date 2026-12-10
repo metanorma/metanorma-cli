@@ -33,6 +33,26 @@ module Metanorma
       # Parameter kinds through which parse can take changed_since.
       SPLAT_PARAMS = %i[rest keyrest].freeze
       KEYWORD_PARAMS = %i[key keyreq].freeze
+      class UnsupportedChangedSinceError < ArgumentError; end
+
+      def self.validate_changed_since!(ref)
+        return unless ref
+        return if changed_since_supported?
+
+        raise UnsupportedChangedSinceError,
+              "--changed-since needs a metanorma gem whose " \
+              "Metanorma::Collection.parse accepts changed_since; " \
+              "the installed metanorma #{Metanorma::VERSION} does not"
+      end
+
+      # Older metanorma gems define parse(file) only.
+      def self.changed_since_supported?
+        Metanorma::Collection.method(:parse).parameters.any? do |type, name|
+          SPLAT_PARAMS.include?(type) ||
+            (KEYWORD_PARAMS.include?(type) && name == :changed_since)
+        end
+      end
+      private_class_method :changed_since_supported?
 
       private
 
@@ -82,23 +102,8 @@ module Metanorma
       def parse_options
         return {} unless @changed_since
 
-        unless changed_since_supported?
-          raise ArgumentError,
-                "--changed-since needs a metanorma gem whose " \
-                "Metanorma::Collection.parse accepts changed_since; " \
-                "the installed metanorma #{Metanorma::VERSION} does not"
-        end
-
+        self.class.validate_changed_since!(@changed_since)
         { changed_since: @changed_since }
-      end
-
-      # Older metanorma gems define parse(file) only: calling it with the
-      # option would fail with a bare "wrong number of arguments".
-      def changed_since_supported?
-        Metanorma::Collection.method(:parse).parameters.any? do |type, name|
-          SPLAT_PARAMS.include?(type) ||
-            (KEYWORD_PARAMS.include?(type) && name == :changed_since)
-        end
       end
 
       def source_folder
