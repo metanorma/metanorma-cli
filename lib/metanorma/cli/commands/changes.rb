@@ -26,7 +26,7 @@ module Metanorma
 
         EXIT_OK = 0
         EXIT_ERROR = 2
-        INCLUDE = /^\s*include::([^\[\s]+)\[/
+        INCLUDE = /^\s*include::([^\[\r\n]+)\[/
 
         def initialize(from, to = nil, options = {})
           @from = from

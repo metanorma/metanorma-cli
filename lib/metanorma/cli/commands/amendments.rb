@@ -87,11 +87,11 @@ module Metanorma
         end
 
         def units
-          out, ok = git("ls-tree", "-d", "--name-only", @ref,
-                        "#{@units_dir}/")
+          out, ok = git("ls-tree", "-dz", "--name-only",
+                        "#{@ref}:#{@units_dir}")
           raise "no units directory #{@units_dir} at #{@ref}" unless ok
 
-          out.lines.map { |l| File.basename(l.chomp) }.reject(&:empty?).sort
+          out.split("\0").sort
         end
 
         def targets

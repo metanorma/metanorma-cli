@@ -118,6 +118,13 @@ RSpec.describe Metanorma::Cli::Commands::Amendments, :aggregate_failures do
     expect(status).to eq(2)
   end
 
+  it "rejects a missing units directory with status 2" do
+    status = nil
+    expect { status, = run_amendments(upto: "1", units_dir: "nosuch") }
+      .to output(/no units directory nosuch at ed9/).to_stderr
+    expect(status).to eq(2)
+  end
+
   it "rejects an unknown ref with status 2" do
     status = nil
     expect { status, = run_amendments({ upto: "1" }, "nope") }

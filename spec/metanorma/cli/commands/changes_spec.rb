@@ -173,6 +173,25 @@ RSpec.describe Metanorma::Cli::Commands::Changes, :aggregate_failures do
     end
   end
 
+  context "with a space in an include path" do
+    before do
+      write("part-b/document.adoc",
+            "include::../sections/spaced unit/en.adoc[leveloffset=+1]\n")
+      write("sections/spaced unit/en.adoc", "== Spaced unit\n")
+      commit_and_tag("spaced")
+      write("sections/spaced unit/en.adoc", "== Amended unit\n")
+      commit_and_tag("spaced-amended")
+    end
+
+    it "lists the document that includes the changed source" do
+      data = report_between("spaced", nil, manifest: "collection.yml")
+      expect(data["documents"]).to eq [
+        { "file" => "part-b/document.adoc",
+          "sources" => ["sections/spaced unit/en.adoc"] },
+      ]
+    end
+  end
+
   context "with one unit removed and one added" do
     before do
       FileUtils.rm_rf(File.join(repo, "sections/b-500"))
