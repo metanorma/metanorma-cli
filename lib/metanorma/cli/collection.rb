@@ -11,6 +11,7 @@ module Metanorma
         @options = Cli.with_indifferent_access(options)
         @output_dir = @options.delete(:output_dir)
         @compile_options = @options.delete(:compile)
+        @changed_since = @options.delete(:changed_since)
       end
 
       def self.render(filename, options = {})
@@ -25,10 +26,33 @@ module Metanorma
       end
 
       def collection_file
-        @collection_file ||= Metanorma::Collection.parse(file)
+        @collection_file ||= Metanorma::Collection.parse(file, **parse_options)
       end
 
       MANIFEST_EXTENSIONS = /\.(ya?ml|xml)$/i
+      # Parameter kinds through which parse can take changed_since.
+      SPLAT_PARAMS = %i[rest keyrest].freeze
+      KEYWORD_PARAMS = %i[key keyreq].freeze
+      class UnsupportedChangedSinceError < ArgumentError; end
+
+      def self.validate_changed_since!(ref)
+        return unless ref
+        return if changed_since_supported?
+
+        raise UnsupportedChangedSinceError,
+              "--changed-since needs a metanorma gem whose " \
+              "Metanorma::Collection.parse accepts changed_since; " \
+              "the installed metanorma #{Metanorma::VERSION} does not"
+      end
+
+      # Older metanorma gems define parse(file) only.
+      def self.changed_since_supported?
+        Metanorma::Collection.method(:parse).parameters.any? do |type, name|
+          SPLAT_PARAMS.include?(type) ||
+            (KEYWORD_PARAMS.include?(type) && name == :changed_since)
+        end
+      end
+      private_class_method :changed_since_supported?
 
       private
 
@@ -70,6 +94,16 @@ module Metanorma
 
         " (the manifest path comes straight after `collection`: " \
           "metanorma collection collection.yml)"
+      end
+
+      # Change-aware build (#495): the metanorma gem skips unchanged
+      # documents when given the git ref. Passed only when set, so a normal
+      # build calls the gem exactly as before.
+      def parse_options
+        return {} unless @changed_since
+
+        self.class.validate_changed_since!(@changed_since)
+        { changed_since: @changed_since }
       end
 
       def source_folder
