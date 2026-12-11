@@ -2,6 +2,12 @@ require "spec_helper"
 
 RSpec.describe "Metanorma" do
   describe "list-doctypes" do
+    before do
+      allow(Kernel).to receive(:require).and_call_original
+      allow(Kernel).to receive(:require).with("metanorma/mko")
+        .and_raise(LoadError)
+    end
+
     context "without any type specified" do
       it "list details for supported doctypes" do
         command = %w(list-doctypes)
@@ -10,7 +16,8 @@ RSpec.describe "Metanorma" do
 
         expect(output).to include("Type Input Supported output format")
         expect(output).to include("standoc asciidoc xml, presentation, rxl")
-        expect(output).to include("icc asciidoc xml, html, pdf, doc and presentation")
+        expect(output).to include("icc asciidoc xml, html, pdf, doc, " \
+                                  "presentation and json")
       end
     end
 
@@ -23,7 +30,7 @@ RSpec.describe "Metanorma" do
 
         expect(output).to include("Type Input Supported output format")
         expect(output).to include("iso asciidoc xml, presentation, rxl, html")
-        expect(output).not_to include("icc asciidoc xml, html, pdf, doc and presentation")
+        expect(output).not_to include("icc asciidoc")
 
         command = %w(list-doctypes icc)
         output = capture_stdout { Metanorma::Cli.start(command) }
@@ -31,7 +38,8 @@ RSpec.describe "Metanorma" do
 
         expect(output).to include("Type Input Supported output format")
         expect(output).not_to include("iso asciidoc xml, presentation, rxl, html")
-        expect(output).to include("icc asciidoc xml, html, pdf, doc and presentation")
+        expect(output).to include("icc asciidoc xml, html, pdf, doc, " \
+                                  "presentation and json")
       end
     end
   end
