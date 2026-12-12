@@ -5,7 +5,7 @@ module Metanorma
         %w(html2doc isodoc metanorma-utils mn2pdf mn-requirements isodoc-i18n
            metanorma-core metanorma-plugin-glossarist metanorma-plugin-lutaml
            metanorma-taste relaton-cli pubid glossarist fontist
-           plurimath expressir xmi lutaml-model emf2svg unitsml
+           plurimath expressir xmi lutaml emf2svg unitsml
            vectory ogc-gml oscal suma canon).freeze
 
       EXPORT_CONFIG_FLAVOR_FILES = [

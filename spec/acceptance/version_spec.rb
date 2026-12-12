@@ -37,6 +37,12 @@ RSpec.describe "Metanorma" do
         expect(missing).to be_empty
       end
 
+      it "reports the renamed lutaml gem, not the retired lutaml-model" do
+        output = capture_stdout { Metanorma::Cli.start(%w(version)) }
+
+        expect(output).to match(/^lutaml \d+\.\d+\.\d+/)
+      end
+
       it "not raise error about dependencies" do
         command = %w(version)
         output = capture_stderr { Metanorma::Cli.start(command) }
