@@ -20,7 +20,7 @@ RSpec.describe "Metanorma" do
                                 "presentation and json")
       expect(output).to include("Base flavor: iso")
       expect(output).to include("Flavor extensions: xml, presentation, rxl, " \
-                                "html, html_alt, doc, docx, pdf, sts, " \
+                                "html, doc, docx, pdf, sts, " \
                                 "isosts, sts_html and json")
     end
 
@@ -35,7 +35,7 @@ RSpec.describe "Metanorma" do
       expect(output).to include("icc (base flavor: iso): xml, html, pdf, " \
                                 "doc, presentation and json. " \
                                 "(Flavor extensions: " \
-                                "xml, presentation, rxl, html, html_alt, " \
+                                "xml, presentation, rxl, html, " \
                                 "doc, docx, pdf, sts, isosts, sts_html " \
                                 "and json).")
     end
