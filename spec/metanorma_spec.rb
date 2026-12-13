@@ -58,13 +58,11 @@ RSpec.describe Metanorma do
     compile_doc(source_file, "-t iso -x html")
     html = file_content("test.html")
 
-    # The document engine does not yet thread the document's font
-    # attributes into the stylesheet's font variables
-    # (metanorma-document#359).
-    pending "document font attributes reach the HTML (metanorma-document#359)"
-    expect(html).to include 'font-family: "body-font";'
-    expect(html).to include 'font-family: "header-font";'
-    expect(html).to include 'font-family: "monospace-font";'
+    # The document's fonts land in the stylesheet's font variables
+    # (metanorma-document#359, metanorma#1682).
+    expect(html).to include '--font-body: "body-font";'
+    expect(html).to include '--font-sans: "header-font";'
+    expect(html).to include '--font-mono: "monospace-font";'
   end
 
   it "wraps HTML output" do
