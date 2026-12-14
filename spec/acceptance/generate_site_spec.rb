@@ -10,6 +10,28 @@ RSpec.describe "Metanorma" do
   end
 
   describe "site generate" do
+    context "with --changed-since on an older metanorma gem" do
+      before do
+        old_parse = Class.new { def self.parse(file) = file }.method(:parse)
+        allow(Metanorma::Collection).to receive(:method).and_call_original
+        allow(Metanorma::Collection).to receive(:method).with(:parse)
+          .and_return(old_parse)
+        allow(Metanorma::Cli::Compiler).to receive(:compile)
+      end
+
+      let(:command) do
+        %W(site generate #{source_dir} -o #{Dir.pwd}
+           -c #{source_dir.join('metanorma.yml')} --changed-since ed10)
+      end
+
+      it "reports the version before compiling", :aggregate_failures do
+        output = capture_stdout { Metanorma::Cli.start(command) }
+        expect(output).to include("--changed-since needs a metanorma gem",
+                                  "installed metanorma #{Metanorma::VERSION}")
+        expect(Metanorma::Cli::Compiler).not_to have_received(:compile)
+      end
+    end
+
     it "generate a mini site" do
       output_dir = Dir.pwd
       allow(Metanorma::Cli::SiteGenerator).to receive(:generate!)
