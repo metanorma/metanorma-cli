@@ -11,6 +11,7 @@ module Metanorma
       "metanorma-ieee",
       "metanorma-ietf",
       "metanorma-bipm",
+      "metanorma-jcgm",
       "metanorma-ribose",
       "metanorma-cc",
       "metanorma-iho",
