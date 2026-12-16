@@ -43,6 +43,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "metanorma-iho", "~> 1.4.16"
   spec.add_dependency "metanorma-iso", "~> 3.5.61"
   spec.add_dependency "metanorma-itu", "~> 2.9.15"
+  spec.add_dependency "metanorma-jcgm", "~> 0.1.0"
   spec.add_dependency "metanorma-jis", "~> 1.2.13"
   spec.add_dependency "metanorma-m3aawg", "~> 2.2.11"
   spec.add_dependency "metanorma-ogc", "~> 2.10.7"
