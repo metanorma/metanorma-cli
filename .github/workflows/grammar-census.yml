@@ -41,6 +41,7 @@ jobs:
           - { repo: mn-samples-ribose, flavor: ribose }
           - { repo: mn-samples-pdfa, flavor: pdfa }
           - { repo: mn-samples-oiml, flavor: oiml }
+          - { repo: mn-samples-cie, flavor: cie }
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
