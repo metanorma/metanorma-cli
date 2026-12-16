@@ -23,6 +23,7 @@ module Metanorma
       "metanorma-ogc",
       "metanorma-itu",
       "metanorma-plateau",
+      "metanorma-cie",
     ].freeze
 
     PRIVATE_SUPPORTED_GEMS = [

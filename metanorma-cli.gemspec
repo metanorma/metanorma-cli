@@ -35,6 +35,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "lutaml", "~> 0.12.0"
   spec.add_dependency "metanorma-bipm", "~> 2.9.9"
   spec.add_dependency "metanorma-cc", "~> 2.9.8"
+  spec.add_dependency "metanorma-cie", "~> 0.1.0"
   spec.add_dependency "metanorma-document", "~> 0.5.34"
   spec.add_dependency "metanorma-gb", "~> 1.5.26"
   spec.add_dependency "metanorma-iec", "~> 2.9.9"
