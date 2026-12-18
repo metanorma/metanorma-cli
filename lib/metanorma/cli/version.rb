@@ -1,5 +1,5 @@
 module Metanorma
   module Cli
-    VERSION = "1.19.7".freeze
+    VERSION = "1.19.8".freeze
   end
 end
