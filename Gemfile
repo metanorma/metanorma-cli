@@ -5,10 +5,6 @@ source "https://rubygems.org"
 
 gemspec
 
-# metanorma-pdfa 0.1.0 is the initial gem cut (unreleased): the gemspec
-# floors it at >= 0.1.0, and this pins the repository until the release.
-gem "metanorma-pdfa", github: "metanorma/metanorma-pdfa", branch: "main"
-
 group :development do
   gem "debug"
   gem "pry"
