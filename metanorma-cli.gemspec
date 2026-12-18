@@ -49,6 +49,10 @@ Gem::Specification.new do |spec|
   spec.add_dependency "metanorma-m3aawg", "~> 2.2.11"
   spec.add_dependency "metanorma-ogc", "~> 2.10.7"
   spec.add_dependency "metanorma-oiml", "~> 0.1.13"
+  # PDF Association documents (:mn-document-class: pdfa). 0.1.0 is the
+  # initial gem cut (unreleased; the Gemfile pins the repository until
+  # the first release lands).
+  spec.add_dependency "metanorma-pdfa", ">= 0.1.0"
   spec.add_dependency "metanorma-plateau", "~> 1.3.13"
   spec.add_dependency "metanorma-plugin-lutaml", "~> 0.7.97"
   spec.add_dependency "metanorma-release", "~> 0.2.28"
