@@ -573,5 +573,31 @@ RSpec.describe Metanorma::Cli::SiteGenerator do
         expect(result).to be true
       end
     end
+
+    context "with local image references in compiled pages" do
+      it "copies the referenced images into the site output" do
+        Dir.mktmpdir do |dir|
+          source = Pathname.new(dir).join("src")
+          FileUtils.mkdir_p(source.join("images"))
+          File.write(source.join("images", "fig.png"), "PNG")
+          File.write(source.join("document.adoc"), "= Doc")
+
+          allow(Metanorma::Cli::Compiler).to receive(:compile) do |_file, opts|
+            File.write(File.join(opts[:output_dir], "document.html"),
+                       %(<p><img src="images/fig.png"></p>))
+            nil
+          end
+
+          output_dir = Pathname.new(dir).join("out")
+          described_class.generate!(
+            source, { output_dir: output_dir },
+            continue_without_fonts: false
+          )
+
+          expect(output_dir.join("documents", "images", "fig.png"))
+            .to exist
+        end
+      end
+    end
   end
 end
