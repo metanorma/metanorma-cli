@@ -224,18 +224,45 @@ module Metanorma
 
         UI.info("Compiling #{file_path} ...")
 
+        outdir = ensure_site_asset_output_sub_directory!(file_path)
+
         # Incorporate output_filename_template so the output file
         # can be named as desired, using liquid template and Relaton LiquidDrop
         options = @compile_options.merge(
           output_filename_template: output_filename_template,
           format: :asciidoc,
-          output_dir: ensure_site_asset_output_sub_directory!(file_path),
+          output_dir: outdir,
           site_generate: true,
           baseassetpath: Pathname.new(file_path.to_s).dirname.to_s,
           **extensions_option,
         )
 
-        Metanorma::Cli::Compiler.compile(file_path.to_s, options)
+        result = Metanorma::Cli::Compiler.compile(file_path.to_s, options)
+        copy_local_images!(file_path, outdir)
+        result
+      end
+
+      # A compiled page that references images by relative path (documents
+      # compiled with data-URI embedding disabled) needs those files beside
+      # it in the site output.
+      def copy_local_images!(source_file, outdir)
+        source_dir = Pathname.new(source_file.to_s).dirname
+        outdir.glob("**/*.html").each do |html|
+          html.read.scan(/\ssrc="([^"]+)"/).flatten.each do |ref|
+            copy_local_image(source_dir, outdir, ref)
+          end
+        end
+      end
+
+      def copy_local_image(source_dir, outdir, ref)
+        ref = ref.sub(/[?#].*\z/, "")
+        ref.match?(/\A(?!data:|https?:|\/\/|\/|#)/) or return
+        source = source_dir.join(ref)
+        return unless source.file?
+
+        target = outdir.join(ref)
+        target.dirname.mkpath
+        FileUtils.cp(source, target)
       end
 
       # @dependency: files in source_path, from #select_source_files
