@@ -2,6 +2,7 @@
 
 require "fractor"
 require "metanorma/cli/compiler"
+require "metanorma/cli/progress"
 
 module Metanorma
   module Cli
