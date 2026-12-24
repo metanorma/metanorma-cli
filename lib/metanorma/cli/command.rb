@@ -90,7 +90,7 @@ module Metanorma
       def compile(file_name = nil)
         if file_name && !options[:version]
           documents = select_wildcard_documents(file_name) || [file_name]
-          documents.each { |document| compile_document(document, options.dup) }
+          compile_documents(documents)
 
         elsif options[:version]
           invoke(:version, [], type: options[:type], format: options[:format])

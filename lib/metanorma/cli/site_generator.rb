@@ -225,10 +225,17 @@ module Metanorma
         UI.info("Compiling #{file_path} ...")
 
         outdir = ensure_site_asset_output_sub_directory!(file_path)
+        result = Metanorma::Cli::Compiler.compile(
+          file_path.to_s, compile_file_options(file_path, outdir),
+        )
+        copy_local_images!(file_path, outdir)
+        result
+      end
 
-        # Incorporate output_filename_template so the output file
-        # can be named as desired, using liquid template and Relaton LiquidDrop
-        options = @compile_options.merge(
+      # Incorporate output_filename_template so the output file can be
+      # named as desired, using liquid template and Relaton LiquidDrop.
+      def compile_file_options(file_path, outdir)
+        @compile_options.merge(
           output_filename_template: output_filename_template,
           format: :asciidoc,
           output_dir: outdir,
@@ -236,10 +243,6 @@ module Metanorma
           baseassetpath: Pathname.new(file_path.to_s).dirname.to_s,
           **extensions_option,
         )
-
-        result = Metanorma::Cli::Compiler.compile(file_path.to_s, options)
-        copy_local_images!(file_path, outdir)
-        result
       end
 
       # A compiled page that references images by relative path (documents
@@ -268,11 +271,41 @@ module Metanorma
       # @dependency: files in source_path, from #select_source_files
       # @output: files in asset_folder
       def compile_files!(files)
-        fatals = files.map { |file| compile_file!(file) }
+        fatals = if WorkerPool.enabled? && files.size > 1
+                   compile_files_in_pool!(files)
+                 else
+                   files.map { |file| compile_file!(file) }
+                 end
         fatals.flatten!
         fatals.compact!
 
         raise Errors::FatalCompilationError, fatals unless fatals.empty?
+      end
+
+      def compile_files_in_pool!(files)
+        jobs = []
+        outdirs = {}
+        files.each do |file_path|
+          if collection_file?(file_path)
+            @collection_queue << file_path
+            next
+          end
+
+          UI.info("Compiling #{file_path} ...")
+          outdir = ensure_site_asset_output_sub_directory!(file_path)
+          outdirs[file_path.to_s] = outdir
+          jobs << { file: file_path.to_s,
+                    options: compile_file_options(file_path, outdir) }
+        end
+        return [] if jobs.empty?
+
+        Metanorma::Cli.load_flavors
+        Metanorma::Compile::RactorSeal.seal!
+        results = WorkerPool.new.compile(jobs)
+        results.each do |result|
+          copy_local_images!(result[:file], outdirs.fetch(result[:file]))
+        end
+        results.map { |result| result[:errors] }
       end
 
       # Given a path, return the full path if it is not nil.
