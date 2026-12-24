@@ -1,11 +1,12 @@
 # frozen_string_literal: true
 
+# rubocop:disable RSpec/ExampleLength, RSpec/MultipleExpectations
 require "spec_helper"
 
 RSpec.describe Metanorma::Cli::WorkerPool do
   describe ".workers and .enabled?" do
     around do |example|
-      saved = ENV["METANORMA_RACTOR_WORKERS"]
+      saved = ENV.fetch("METANORMA_RACTOR_WORKERS", nil)
       example.run
     ensure
       ENV["METANORMA_RACTOR_WORKERS"] = saved
@@ -20,12 +21,37 @@ RSpec.describe Metanorma::Cli::WorkerPool do
     it "reads the worker count from METANORMA_RACTOR_WORKERS" do
       ENV["METANORMA_RACTOR_WORKERS"] = "4"
       expect(described_class.workers).to eq(4)
-      expect(described_class.enabled?).to be(true)
+      expect(described_class.enabled?)
+        .to eq(Fractor::RUBY_4_0_OR_HIGHER)
     end
 
     it "treats a non-positive worker count as disabled" do
       ENV["METANORMA_RACTOR_WORKERS"] = "0"
       expect(described_class.enabled?).to be(false)
+    end
+
+    it "is disabled on a Ruby without fractor side-channel ports" do
+      ENV["METANORMA_RACTOR_WORKERS"] = "4"
+      stub_const("Fractor::RUBY_4_0_OR_HIGHER", false)
+      expect(described_class.enabled?).to be(false)
+    end
+  end
+
+  describe Metanorma::Cli::WorkerPool::CompileWork do
+    it "exposes the per-job side-channel ports" do
+      ports = { events: :events_port, log: :log_port }
+      work = described_class.new(file: "a.adoc", options: { a: 1 },
+                                 ports: ports)
+      expect(work.file).to eq("a.adoc")
+      expect(work.options).to eq({ a: 1 })
+      expect(work.events_port).to eq(:events_port)
+      expect(work.log_port).to eq(:log_port)
+    end
+
+    it "defaults to an empty port map" do
+      work = described_class.new(file: "a.adoc", options: {})
+      expect(work.events_port).to be_nil
+      expect(work.log_port).to be_nil
     end
   end
 
@@ -35,3 +61,4 @@ RSpec.describe Metanorma::Cli::WorkerPool do
     end
   end
 end
+# rubocop:enable RSpec/ExampleLength, RSpec/MultipleExpectations
