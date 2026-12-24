@@ -16,6 +16,7 @@ module Metanorma
 
     autoload :SchemaSiteDetector, "metanorma/cli/schema_site_detector"
     autoload :WorkerPool, "metanorma/cli/worker_pool"
+    autoload :Progress, "metanorma/cli/progress"
 
     def self.load_flavors
       Metanorma::Flavor.load_flavors
