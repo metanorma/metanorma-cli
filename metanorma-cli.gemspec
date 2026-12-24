@@ -28,7 +28,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "canon", ">= 0.2.12"
   spec.add_dependency "expressir", "~> 2.5.0"
   spec.add_dependency "fontist", "~> 3.0.32"
-  spec.add_dependency "fractor", "~> 0.1.13"
+  spec.add_dependency "fractor", "~> 0.1.14"
   spec.add_dependency "git", "~> 6.0"
   spec.add_dependency "metanorma", "~> 3.6.0"
   spec.add_dependency "metanorma-plugin-glossarist", "~> 0.5"

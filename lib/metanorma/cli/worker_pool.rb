@@ -19,7 +19,8 @@ module Metanorma
     # Metanorma::Context::PortLogger), and the supervisor hands each
     # record to the supervisor.on_record callback, which feeds the
     # {Progress} renderer. fractor drains and closes those ports when the
-    # work item completes.
+    # work item completes; Fractor::Port is Ractor::Port on Ruby 4 and the
+    # cross-version record port on Ruby 3.
     #
     # PDF rendering is serialized through one service thread of the main
     # Ractor because every Mn2pdf conversion launches a JVM: workers send
@@ -27,9 +28,9 @@ module Metanorma
     # on the job's reply port, so at most one JVM runs at a time while the
     # other workers keep compiling.
     #
-    # Side-channel ports exist on Ruby 4.0+ only (fractor#45), so the pool
-    # itself is gated on fractor's capability constant; older Rubies keep
-    # the sequential compile path.
+    # The PDF lane's request/reply ports are Ruby 4 Ractor::Ports, so the
+    # pool itself is gated on fractor's capability constant; older Rubies
+    # keep the sequential compile path.
     class WorkerPool
       ENV_KEY = "METANORMA_RACTOR_WORKERS"
       TICK_SECS = 0.1
@@ -92,14 +93,14 @@ module Metanorma
         def process(work)
           file = work.file
           events = work.events_port
-          events&.send([:started, file, @name])
+          events << [:started, file, @name] if events
           errors = compile_document(work, events)
           work_result(work, errors)
         rescue Exception => e # rubocop:disable Lint/RescueException
           errors = ["#{e.class}: #{e.message}"]
           work_result(work, errors)
         ensure
-          events&.send([:done, file, errors || []])
+          events << [:done, file, errors || []] if events
         end
 
         private
@@ -125,7 +126,7 @@ module Metanorma
           return nil unless events
 
           lambda do |name, phase, secs = nil, ok = true|
-            events.send([:stage, file, name.to_s, phase, secs, ok])
+            events << [:stage, file, name.to_s, phase, secs, ok]
           end
         end
 
@@ -210,8 +211,8 @@ module Metanorma
           CompileWork.new(file: file,
                           options: shareable_options(job[:options]),
                           pdf_service: pdf_requests,
-                          ports: { events: Ractor::Port.new,
-                                   log: Ractor::Port.new })
+                          ports: { events: Fractor::Port.new,
+                                   log: Fractor::Port.new })
         end
       end
 
