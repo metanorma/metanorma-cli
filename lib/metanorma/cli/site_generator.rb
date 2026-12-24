@@ -271,7 +271,7 @@ module Metanorma
       # @dependency: files in source_path, from #select_source_files
       # @output: files in asset_folder
       def compile_files!(files)
-        fatals = if WorkerPool.enabled? && files.size > 1
+        fatals = if WorkerPool.use_pool?(files.size)
                    compile_files_in_pool!(files)
                  else
                    files.map { |file| compile_file!(file) }

@@ -37,6 +37,34 @@ RSpec.describe Metanorma::Cli::WorkerPool do
     end
   end
 
+  describe ".use_pool?" do
+    around do |example|
+      saved = ENV.fetch("METANORMA_RACTOR_WORKERS", nil)
+      example.run
+    ensure
+      ENV["METANORMA_RACTOR_WORKERS"] = saved
+    end
+
+    it "pools a run of several documents" do
+      ENV["METANORMA_RACTOR_WORKERS"] = "3"
+      stub_const("Fractor::RUBY_4_0_OR_HIGHER", true)
+      expect(described_class.use_pool?(2)).to be(true)
+      expect(described_class.use_pool?(73)).to be(true)
+    end
+
+    it "keeps a single document on the sequential path" do
+      ENV["METANORMA_RACTOR_WORKERS"] = "3"
+      stub_const("Fractor::RUBY_4_0_OR_HIGHER", true)
+      expect(described_class.use_pool?(1)).to be(false)
+    end
+
+    it "pools nothing while the pool is disabled" do
+      ENV["METANORMA_RACTOR_WORKERS"] = "0"
+      stub_const("Fractor::RUBY_4_0_OR_HIGHER", true)
+      expect(described_class.use_pool?(2)).to be(false)
+    end
+  end
+
   describe Metanorma::Cli::WorkerPool::CompileWork do
     it "exposes the per-job side-channel ports" do
       ports = { events: :events_port, log: :log_port }

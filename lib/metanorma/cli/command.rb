@@ -40,6 +40,9 @@ module Metanorma
 
         Example: metanorma compile -t itu -x json document.adoc
 
+        Pass --file-list PATH to compile the documents listed in PATH
+        (one path per line) instead of FILENAME.
+
         Run `metanorma list-doctypes` to see the formats each type supports.
       DESC
       option :type, aliases: "-t", desc: "Type of standard to generate"
@@ -47,6 +50,10 @@ module Metanorma
                           desc: "Type of extension to generate per type"
       option :format, aliases: "-f", default: :asciidoc,
                       desc: "Format of source file: eg. asciidoc"
+      option :file_list, type: :string,
+                         desc: "Compile the documents listed in this file " \
+                               "(one path per line; blank lines and # " \
+                               "comments are ignored) instead of FILENAME"
       option :require, aliases: "-r", desc: "Require LIBRARY prior to execution"
       option :wrapper, aliases: "-w", type: :boolean,
                        desc: "Create wrapper folder for HTML output"
@@ -88,21 +95,17 @@ module Metanorma
       # rubocop:disable Metrics/PerceivedComplexity
       # rubocop:disable Metrics/AbcSize
       def compile(file_name = nil)
-        if file_name && !options[:version]
-          documents = select_wildcard_documents(file_name) || [file_name]
-          compile_documents(documents)
-
-        elsif options[:version]
+        if options[:version]
           invoke(:version, [], type: options[:type], format: options[:format])
 
         elsif options[:log_messages]
           invoke(:log_messages, [], type: options[:type], agree_to_terms: true)
 
-        elsif options.keys.size >= 2
-          UI.say("Need to specify a file to process")
+        elsif file_name || options[:file_list]
+          compile_documents(compile_corpus(file_name))
 
         else
-          invoke :help
+          compile_without_input
         end
       end
       # rubocop:enable Metrics/AbcSize

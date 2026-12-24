@@ -44,6 +44,14 @@ module Metanorma
         def enabled?
           workers.positive? && Fractor::RUBY_4_0_OR_HIGHER
         end
+
+        # Whether a run of +document_count+ documents belongs on the pool:
+        # it pays off from the second document on, and only when the pool
+        # is enabled at all. One document keeps the sequential path - no
+        # Ractor boot cost for a single compile.
+        def use_pool?(document_count)
+          document_count > 1 && enabled?
+        end
       end
 
       # One document compile job: file path, shareable compile options, the

@@ -197,6 +197,34 @@ module Metanorma
         end
       end
 
+      # The documents of this run: the ones a --file-list declares, or the
+      # FILENAME argument (itself possibly a quoted glob).
+      def compile_corpus(file_name)
+        return file_list_documents(file_name) if options[:file_list]
+
+        select_wildcard_documents(file_name) || [file_name]
+      end
+
+      # Nothing to compile from: either the caller named options but no
+      # document, or wants the usage.
+      def compile_without_input
+        if options.keys.size >= 2
+          UI.say("Need to specify a file to process")
+        else
+          invoke :help
+        end
+      end
+
+      # --file-list: compile exactly the documents the list declares. A
+      # positional FILENAME next to the list is a mistake rather than a
+      # merge - the list is the whole corpus of this run.
+      def file_list_documents(file_name)
+        if file_name
+          abort "Specify either --file-list or a FILENAME, not both"
+        end
+        FileList.read(options[:file_list])
+      end
+
       def compile_document(filename, options)
         check_mko_exporter(options[:extensions])
         Metanorma::Cli.load_flavors
@@ -206,10 +234,10 @@ module Metanorma
       end
 
       # Compile several documents, over the Ractor worker pool when
-      # WorkerPool.enabled? (METANORMA_RACTOR_WORKERS) and there is more
-      # than one document.
+      # WorkerPool.use_pool? says the run is a pool run (more than one
+      # document and METANORMA_RACTOR_WORKERS enabled).
       def compile_documents(documents)
-        if documents.size > 1 && WorkerPool.enabled?
+        if WorkerPool.use_pool?(documents.size)
           compile_documents_in_pool(documents)
         else
           documents.each { |document| compile_document(document, options.dup) }
