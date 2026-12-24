@@ -15,6 +15,7 @@ module Metanorma
     CONFIG_FILENAME = "config.yml"
 
     autoload :SchemaSiteDetector, "metanorma/cli/schema_site_detector"
+    autoload :WorkerPool, "metanorma/cli/worker_pool"
 
     def self.load_flavors
       Metanorma::Flavor.load_flavors

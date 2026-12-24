@@ -205,6 +205,29 @@ module Metanorma
         abort if errors.any?
       end
 
+      # Compile several documents, over the Ractor worker pool when
+      # WorkerPool.enabled? (METANORMA_RACTOR_WORKERS) and there is more
+      # than one document.
+      def compile_documents(documents)
+        if documents.size > 1 && WorkerPool.enabled?
+          compile_documents_in_pool(documents)
+        else
+          documents.each { |document| compile_document(document, options.dup) }
+        end
+      end
+
+      def compile_documents_in_pool(documents)
+        check_mko_exporter(options[:extensions])
+        Metanorma::Cli.load_flavors
+        Metanorma::Compile::RactorSeal.seal!
+        jobs = documents.map do |document|
+          { file: document, options: options.dup }
+        end
+        errors = WorkerPool.new.compile(jobs).flat_map { |result| result[:errors] }
+        errors.each { |error| Util.log(error, :error) }
+        abort if errors.any?
+      end
+
       def check_mko_exporter(extensions)
         requests_mko = extensions.to_s.split(",").any? do |extension|
           extension.strip.casecmp?("mko")
