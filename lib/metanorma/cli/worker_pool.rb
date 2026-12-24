@@ -54,7 +54,9 @@ module Metanorma
           Metanorma::Context.current = Metanorma::Context.new(
             logger: Metanorma::Context::PortLogger.new(work.port),
           )
-          errors = Metanorma::Cli::Compiler.compile(work.file, work.options)
+          errors = Metanorma::Cli::Compiler.compile(
+            work.file, mutable_options(work.options),
+          )
           Fractor::WorkResult.new(
             result: { file: work.file, errors: errors },
             work: work,
@@ -64,6 +66,20 @@ module Metanorma
             result: { file: work.file, errors: ["#{e.class}: #{e.message}"] },
             work: work,
           )
+        end
+
+        # The job's options are shareable (deep-frozen); the compiler
+        # consumes and mutates its options hash.
+        def mutable_options(value)
+          case value
+          when Hash
+            value.each_with_object({}) do |(key, item), acc|
+              acc[key] = mutable_options(item)
+            end
+          when Array then value.map { |item| mutable_options(item) }
+          when String then value.dup
+          else value
+          end
         end
       end
 
@@ -129,7 +145,17 @@ module Metanorma
       end
 
       def shareable_options(options)
-        Ractor.make_shareable(shareable_value(options || {}))
+        Ractor.make_shareable(
+          shareable_value(symbolize_options(options || {})),
+        )
+      end
+
+      # CLI option hashes are keyed by string (Thor); the compiler expects
+      # symbol keys.
+      def symbolize_options(options)
+        options.each_with_object({}) do |(key, value), acc|
+          acc[key.to_sym] = value
+        end
       end
 
       def shareable_value(value)
