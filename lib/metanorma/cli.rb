@@ -15,6 +15,7 @@ module Metanorma
     CONFIG_FILENAME = "config.yml"
 
     autoload :SchemaSiteDetector, "metanorma/cli/schema_site_detector"
+    autoload :FileList, "metanorma/cli/file_list"
     autoload :WorkerPool, "metanorma/cli/worker_pool"
     autoload :Progress, "metanorma/cli/progress"
 
@@ -42,7 +43,7 @@ module Metanorma
     rescue Errors::FileNotFoundError => e
       UI.say("Error: #{e}. \nNot sure what to run? try: metanorma help")
       exit(Errno::ENOENT::Errno)
-    rescue Errors::CollectionManifestError => e
+    rescue Errors::CollectionManifestError, Errors::EmptyFileListError => e
       UI.say("Error: #{e}")
       exit(1)
     rescue Errors::FatalCompilationError => e

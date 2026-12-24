@@ -4,6 +4,10 @@ module Metanorma
       class DuplicateTemplateError < StandardError; end
 
       class FileNotFoundError < StandardError; end
+
+      # A compile file list (--file-list) that lists no documents.
+      class EmptyFileListError < StandardError; end
+
       class InvalidManifestFileError < StandardError; end
 
       # A collection manifest that exists but cannot be read as one.
