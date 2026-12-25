@@ -77,6 +77,8 @@ module Metanorma
                           desc: "Directory to save compiled files"
       option :strict, aliases: "-S", type: :boolean,
                       desc: "Strict compilation: abort if there are any errors"
+      option :no_valid, type: :boolean, default: false,
+                        desc: "Skip document validation"
       option :agree_to_terms,
              type: :boolean,
              desc: "Agree / Disagree with all third-party licensing terms " \
