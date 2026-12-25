@@ -15,6 +15,7 @@ RSpec.describe "Metanorma" do
           type: "iso",
           progress: false,
           install_fonts: true,
+          no_valid: false,
         )
     end
 
@@ -33,6 +34,7 @@ RSpec.describe "Metanorma" do
           type: "iso",
           progress: false,
           install_fonts: true,
+          no_valid: false,
         )
     end
   end
