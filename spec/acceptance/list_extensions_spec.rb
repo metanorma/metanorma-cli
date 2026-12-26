@@ -30,7 +30,7 @@ RSpec.describe "Metanorma" do
 
       expect(output).to include("iso: xml, presentation, rxl, html")
       expect(output).to include("cc: html, doc, xml, presentation, rxl, " \
-                                "pdf and json")
+                                "pdf, docx and json")
       expect(output).to include("ietf: rxl, xml, rfc, html, txt, pdf and json")
       expect(output).to include("icc (base flavor: iso): xml, html, pdf, " \
                                 "doc, presentation and json. " \

@@ -31,7 +31,7 @@ RSpec.describe Metanorma do
     create_clean_test_files ASCIIDOC_BLANK_HDR
     compile_doc(source_file, "-t iso")
 
-    expect_files_to_exists("test.xml", "test.doc", "test.html")
+    expect_files_to_exists("test.xml", "test.docx", "test.html")
   end
 
   it "processes all extensions of an asciidoc ISO document" do
@@ -40,14 +40,14 @@ RSpec.describe Metanorma do
     create_clean_test_files ASCIIDOC_BLANK_HDR
     compile_doc(source_file, "-t iso -x all")
 
-    expect_files_to_exists("test.xml", "test.doc", "test.html")
+    expect_files_to_exists("test.xml", "test.docx", "test.html")
   end
 
   it "processes specific extensions of an asciidoc ISO document" do
     create_clean_test_files ASCIIDOC_BLANK_HDR
     compile_doc(source_file, "-t iso -x xml,doc")
 
-    expect_files_to_exists("test.xml", "test.doc")
+    expect_files_to_exists("test.xml", "test.docx")
     expect_files_to_not_exists("test.html", "test.alt.html")
     expect(file_content("test.xml")).to include('flavor="iso"')
   end
