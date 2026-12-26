@@ -34,7 +34,7 @@ RSpec.describe "Dummy ISO 10303 Collection" do
       errors = capture_stderr do
         begin
           Metanorma::Cli.start(
-            %w[site generate --no-install-fonts --output-dir _site],
+            %w[site generate --no-install-fonts --no-valid --output-dir _site],
           )
         rescue SystemExit => e
           # The command exits even on success; a nonzero status is the

@@ -249,11 +249,19 @@ module Metanorma
         Metanorma::Cli.load_flavors
         Metanorma::Compile::RactorSeal.seal!
         jobs = documents.map do |document|
-          { file: document, options: options.dup }
+          { file: document, options: pool_compile_options }
         end
         errors = WorkerPool.new.compile(jobs).flat_map { |result| result[:errors] }
         errors.each { |error| Util.log(error, :error) }
         abort if errors.any?
+      end
+
+      # metanorma's compile option is `novalid`; the CLI spells the switch
+      # --no-valid.
+      def pool_compile_options
+        opts = options.dup
+        opts[:novalid] = opts.delete(:no_valid) if opts.key?(:no_valid)
+        opts
       end
 
       def check_mko_exporter(extensions)

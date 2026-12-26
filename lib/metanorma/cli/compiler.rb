@@ -49,8 +49,11 @@ module Metanorma
         c.errors
       end
 
+      # metanorma's compile option is `novalid`; the CLI spells the switch
+      # --no-valid.
       def serialize_options
         serialize(options.merge(customize_options).merge(base_dir_option))
+          .tap { |opts| opts[:novalid] = opts.delete(:no_valid) if opts.key?(:no_valid) }
       end
 
       # Anchor AsciiDoc asset resolution and the include jail at the
