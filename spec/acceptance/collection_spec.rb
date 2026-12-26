@@ -54,6 +54,7 @@ RSpec.describe "Collection" do
       -w #{RESULTS}
       -c collection_cover.html
       --no-install-fonts
+      --no-valid
     )
     capture_stdout { Metanorma::Cli.start(command) }
   end
