@@ -35,7 +35,8 @@ RSpec.describe "Metanorma" do
       Dir.mktmpdir("rspec-json-out-") do |out|
         capture_stdout do
           Metanorma::Cli.start(["compile", "-t", type, "-x", "json",
-                                "--no-install-fonts", "-o", out, source])
+                                "--no-install-fonts", "--no-valid",
+                                "-o", out, source])
         end
 
         json = File.join(out, "#{File.basename(source, '.adoc')}.json")

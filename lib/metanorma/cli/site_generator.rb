@@ -104,6 +104,7 @@ module Metanorma
             metanorma_yaml_path: manifest_file.to_s,
             schemas_all_path: schemas_all_path,
             output_directory: site_path.to_s,
+            no_valid: @compile_options[:novalid] == true,
           ).run
         end
       end

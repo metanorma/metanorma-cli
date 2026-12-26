@@ -129,6 +129,8 @@ module Metanorma
              desc: "Continue processing even when fonts are missing"
       option :strict, aliases: "-S", type: :boolean,
                       desc: "Strict compilation: abort if there are any errors"
+      option :no_valid, type: :boolean, default: false,
+                        desc: "Skip document validation"
       option :changed_since, type: :string,
                              desc: "Git ref: rebuild only the documents " \
                                    "whose sources changed since it, keeping " \

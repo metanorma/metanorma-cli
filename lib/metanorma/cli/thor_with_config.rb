@@ -22,9 +22,14 @@ module Metanorma
             continue_without_fonts
             progress
             strict
+            no_valid
             extensions
           ]
-          options.select { |k, _| copts.include?(k) }.symbolize_all_keys
+          selected = options.select { |k, _| copts.include?(k) }.symbolize_all_keys
+          if selected.key?(:no_valid)
+            selected[:novalid] = selected.delete(:no_valid)
+          end
+          selected
         end
       end
     end

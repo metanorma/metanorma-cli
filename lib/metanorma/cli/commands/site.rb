@@ -58,6 +58,11 @@ module Metanorma
                type: :boolean,
                desc: "Strict compilation: abort if there are any errors"
 
+        option :no_valid,
+               type: :boolean,
+               default: false,
+               desc: "Skip document validation"
+
         option :changed_since,
                type: :string,
                desc: "Git ref: in each collection, rebuild only the " \

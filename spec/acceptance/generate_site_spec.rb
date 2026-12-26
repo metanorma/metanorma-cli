@@ -48,10 +48,12 @@ RSpec.describe "Metanorma" do
           output_dir: output_dir,
           progress: false,
           install_fonts: true,
+          no_valid: false,
         },
         {
           progress: false,
           install_fonts: true,
+          novalid: false,
         },
       )
 
@@ -83,11 +85,13 @@ RSpec.describe "Metanorma" do
           continue_without_fonts: true,
           strict: true,
           install_fonts: true,
+          no_valid: false,
         },
         continue_without_fonts: true,
         progress: false,
         strict: true,
         install_fonts: true,
+        novalid: false,
       )
 
       expect(Metanorma::Cli::Compiler).to have_received(:compile)
@@ -150,6 +154,7 @@ RSpec.describe "Metanorma" do
                        stylesheet: Pathname.pwd.join(stylesheet_path)),
         progress: false,
         install_fonts: true,
+        novalid: false,
       )
     end
   end
