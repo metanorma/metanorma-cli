@@ -30,6 +30,10 @@ module Metanorma
     # compile the document or show the help documentation.
     #
     def self.start(arguments)
+      if document_collection_command?(arguments)
+        run_document_collection(arguments)
+      end
+
       if find_command(arguments).empty?
         arguments.unshift("compile")
       end
@@ -45,6 +49,22 @@ module Metanorma
       exit(1)
     rescue Errors::FatalCompilationError => e
       print_fatal_summary(e)
+    end
+
+    COLLECTION_ACTIONS = %w[validate plan build].freeze
+
+    # The config-driven collection site pipeline (validate/plan/build) lives
+    # in the metanorma gem's document collection; `metanorma collection
+    # FILENAME` without an action keeps the legacy manifest rendering.
+    def self.document_collection_command?(arguments)
+      arguments.first == "collection" &&
+        COLLECTION_ACTIONS.include?(arguments[1])
+    end
+
+    def self.run_document_collection(arguments)
+      require "metanorma/document"
+      status = Metanorma::Document::CLI.run(arguments.dup)
+      exit(status.is_a?(Integer) ? status : 0)
     end
 
     def self.root
