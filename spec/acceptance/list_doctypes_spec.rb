@@ -41,6 +41,23 @@ RSpec.describe "Metanorma" do
         expect(output).to include("icc asciidoc xml, html, pdf, doc, " \
                                   "presentation and json")
       end
+
+      it "lists direct flavors from their registered processors" do
+        command = %w(list-doctypes oiml)
+        output = capture_stdout { Metanorma::Cli.start(command) }
+        output.gsub!(/\s+/, " ")
+
+        expect(output).to include("Type Input Supported output format")
+        expect(output).to include("oiml asciidoc xml, html, pdf, doc, " \
+                                  "oimlsts and json")
+        expect(output).not_to include("iso asciidoc")
+
+        command = %w(list-doctypes pdfa)
+        output = capture_stdout { Metanorma::Cli.start(command) }
+        output.gsub!(/\s+/, " ")
+
+        expect(output).to include("pdfa asciidoc xml, html, pdf and json")
+      end
     end
   end
 end
