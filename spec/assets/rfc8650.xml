@@ -1,5 +1,4 @@
 <?xml version='1.0' encoding='utf-8'?>
-<!-- https://github.com/metanorma/mnconvert/blob/main/src/test/resources/rfc/rfc8650.xml -->
 <rfc xmlns:xi="http://www.w3.org/2001/XInclude" version="3" category="std" consensus="true" docName="draft-ietf-netconf-restconf-notif-15" indexInclude="true" ipr="trust200902" number="8650" prepTime="2019-11-17T01:57:02" scripts="Common,Latin" sortRefs="true" submissionType="IETF" symRefs="true" tocDepth="3" tocInclude="true" xml:lang="en">
   <link href="https://datatracker.ietf.org/doc/draft-ietf-netconf-restconf-notif-15" rel="prev"/>
   <link href="https://dx.doi.org/10.17487/rfc8650" rel="alternate"/>

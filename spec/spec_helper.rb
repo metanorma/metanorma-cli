@@ -17,7 +17,6 @@ require "rspec-command"
 require "metanorma/cli"
 require "fileutils"
 require "mn2pdf"
-require "mnconvert"
 require "xml-c14n"
 
 Dir["./spec/support/**/*.rb"].sort.each { |file| require file }
@@ -174,13 +173,6 @@ HDR
 
 def mock_pdf
   allow(::Mn2pdf).to receive(:convert) do |url, output, _c, _d|
-    FileUtils.cp(url.delete('"'), output.delete('"'))
-  end
-end
-
-def mock_sts
-  allow(::MnConvert).to receive(:convert) do |url, opts|
-    output = opts[:output_file] || "fake.xml"
     FileUtils.cp(url.delete('"'), output.delete('"'))
   end
 end

@@ -59,7 +59,6 @@ Gem::Specification.new do |spec|
   spec.add_dependency "metanorma-ribose", "~> 2.9.5"
   spec.add_dependency "metanorma-taste", "~> 1.1.32"
   spec.add_dependency "metanorma-un", "~> 0.12.30"
-  spec.add_dependency "mnconvert", "~> 1.89"
   spec.add_dependency "relaton", "~> 3.1.30"
   spec.add_dependency "socksify"
   spec.add_dependency "suma", "~> 0.5.72"
