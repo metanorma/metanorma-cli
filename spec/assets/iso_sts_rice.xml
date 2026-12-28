@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- https://github.com/metanorma/mnconvert/blob/main/src/test/resources/rice-en.final.sts.xml -->
 <standard xmlns:mml="http://www.w3.org/1998/Math/MathML" xmlns:tbx="urn:iso:std:iso:30042:ed-1" xmlns:xlink="http://www.w3.org/1999/xlink">
   <front>
     <iso-meta>

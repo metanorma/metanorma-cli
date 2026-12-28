@@ -6,8 +6,8 @@ require "tmpdir"
 require "fileutils"
 
 # `metanorma convert` for RFC XML v3 input rides the model-driven
-# transformer in metanorma-ietf (no mnconvert JVM); STS and Metanorma
-# input stay on the mnconvert path.
+# transformer in metanorma-ietf; STS and Metanorma input are covered
+# by their own converter specs.
 RSpec.describe Metanorma::Cli::Command, "#convert" do
   let(:fixture) do
     File.expand_path("../../assets/rfc_v3_minimal.xml", __dir__)

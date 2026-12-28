@@ -12,13 +12,29 @@ require "metanorma/cli/commands/diff"
 require "metanorma/cli/commands/changes"
 require "metanorma/cli/commands/amendments"
 require "metanorma/release/cli"
-require "mnconvert"
+require "nokogiri"
+require "metanorma/cli/converter"
 require "metanorma/cli/rfc_converter"
+require "metanorma/cli/sts_converter"
+require "metanorma/cli/metanorma_converter"
 require_relative "flavor"
 
 module Metanorma
   module Cli
     class Command < ThorWithConfig
+      INPUT_CONVERTERS = {
+        "rfc" => RfcConverter,
+        "sts" => StsConverter,
+        "metanorma" => MetanormaConverter,
+      }.freeze
+
+      # XML root element -> input format, for --input_format omitted.
+      INPUT_FORMATS_BY_ROOT = {
+        "rfc" => "rfc",
+        "standard" => "sts",
+        "metanorma" => "metanorma",
+      }.freeze
+
       class_option :progress, aliases: "-s", type: :boolean, default: false,
                               desc: "Show progress for long running tasks " \
                                     "(like download)"
@@ -149,37 +165,40 @@ module Metanorma
         UI.say e.message
       end
 
-      desc "convert FILENAME", "Convert STS XML to Metanorma adoc"
+      desc "convert FILENAME", "Convert between Metanorma, STS and RFC XML"
       option :output_format,
              type: :string,
-             desc: "Output format: xml|adoc|iso|niso"
+             desc: "Output format: xml|adoc|iso|niso (sts/rfc input: " \
+                   "xml|adoc; metanorma input: xml|adoc|niso|iso; " \
+                   "default: xml for sts/rfc, niso for metanorma)"
       option :output_file, type: :string, desc: "Output file"
       option :imagesdir,
              type: :string,
-             desc: "For STS input only: folder with images"
+             desc: "Rejected: unsupported on the model transformer"
       option :input_format,
              type: :string,
-             desc: "Input format: metanorma|sts|rfc"
+             desc: "Input format: metanorma|sts|rfc (default: " \
+                   "detected from the XML root element)"
       option :debug, type: :boolean, desc: "Enable debug output"
       option :sts_type,
              type: :string,
-             desc: "For STS input only: type of standard to generate"
-      option :check_type, type: :string, desc: "Check against XSD/DTD"
-      option :xsl_file, type: :string, desc: "Path to XSL file"
+             desc: "Rejected: unsupported on the model transformer"
+      option :check_type, type: :string,
+                          desc: "Rejected: unsupported on the model " \
+                                "transformer"
+      option :xsl_file, type: :string,
+                        desc: "Rejected: unsupported on the model " \
+                              "transformer"
       option :split_bibdata,
              type: :boolean,
-             desc: "For STS input only: create MN Adoc and Relaton XML"
+             desc: "Rejected: unsupported on the model transformer"
       option :semantic,
              type: :boolean,
-             desc: "For STS input only: generate semantic XML"
+             desc: "Rejected: unsupported on the model transformer"
 
       def convert(inputfile)
-        if options[:input_format].to_s.casecmp?("rfc")
-          RfcConverter.new(inputfile, options).convert
-        else
-          MnConvert.convert(inputfile, options)
-        end
-      rescue Error, RfcConverter::Error => e
+        converter_for(inputfile).new(inputfile, options).convert
+      rescue Converter::Error => e
         UI.say e.message
       end
 
@@ -313,6 +332,35 @@ module Metanorma
 
       def self.exit_on_failure?
         true
+      end
+
+      private
+
+      def converter_for(inputfile)
+        format = input_format(inputfile)
+        INPUT_CONVERTERS.fetch(format) do
+          raise Converter::Error,
+                "Unknown input format: #{options[:input_format]} " \
+                "(supported: #{INPUT_CONVERTERS.keys.join(', ')})"
+        end
+      end
+
+      # --input_format when given; else the input format implied by the
+      # XML root element (the retired XSLT converter auto-detected too).
+      def input_format(inputfile)
+        given = options[:input_format].to_s.strip.downcase
+        given.empty? ? detect_input_format(inputfile) : given
+      end
+
+      def detect_input_format(inputfile)
+        root = Nokogiri::XML(File.read(inputfile)).root
+        format = INPUT_FORMATS_BY_ROOT[root&.name]
+        return format if format
+
+        raise Converter::Error,
+              "Cannot detect the input format of #{inputfile} " \
+              "(root element: #{root&.name || 'none'}); " \
+              "pass --input_format #{INPUT_CONVERTERS.keys.join('|')}"
       end
     end
   end

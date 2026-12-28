@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metanorma xmlns="https://www.metanorma.org/ns/standoc" type="presentation">
+  <bibdata type="standard">
+    <title language="en" type="main">Round Trip Sample</title>
+    <docidentifier type="ISO">ISO 9:2024</docidentifier>
+    <language>en</language>
+    <date type="published">2024</date>
+  </bibdata>
+  <sections>
+    <clause id="_scope" type="scope" displayorder="1">
+      <title>Scope</title>
+      <p id="_p1">Widgets, <xref target="_scope">Clause 1</xref>.</p>
+    </clause>
+    <clause id="_terms" type="terms" displayorder="2">
+      <title>Terms and definitions</title>
+      <p id="_p2">A <strong>term</strong> is defined here.</p>
+    </clause>
+  </sections>
+</metanorma>

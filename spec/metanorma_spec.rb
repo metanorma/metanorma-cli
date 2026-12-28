@@ -27,7 +27,6 @@ RSpec.describe Metanorma do
 
   it "processes an asciidoc ISO document" do
     mock_pdf
-    mock_sts
     create_clean_test_files ASCIIDOC_BLANK_HDR
     compile_doc(source_file, "-t iso")
 
@@ -36,7 +35,6 @@ RSpec.describe Metanorma do
 
   it "processes all extensions of an asciidoc ISO document" do
     mock_pdf
-    mock_sts
     create_clean_test_files ASCIIDOC_BLANK_HDR
     compile_doc(source_file, "-t iso -x all")
 
@@ -195,9 +193,11 @@ RSpec.describe Metanorma do
     end
   end
 
-  %w[rfc sts].each do |type|
+  {
+    "rfc" => "rfc_v3_minimal.xml",
+    "sts" => "iso_sts_rice.xml",
+  }.each do |type, input_fname|
     it "metanorma-cli convert #{type}" do
-      input_fname = "mnconvert_#{type}.xml"
       input = File.join(File.dirname(__FILE__), "assets", input_fname)
       Dir.mktmpdir("rspec-") do |dir|
         Dir.chdir(dir) do
