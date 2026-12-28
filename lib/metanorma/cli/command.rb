@@ -13,6 +13,7 @@ require "metanorma/cli/commands/changes"
 require "metanorma/cli/commands/amendments"
 require "metanorma/release/cli"
 require "mnconvert"
+require "metanorma/cli/rfc_converter"
 require_relative "flavor"
 
 module Metanorma
@@ -173,8 +174,12 @@ module Metanorma
              desc: "For STS input only: generate semantic XML"
 
       def convert(inputfile)
-        MnConvert.convert(inputfile, options)
-      rescue Error => e
+        if options[:input_format].to_s.casecmp?("rfc")
+          RfcConverter.new(inputfile, options).convert
+        else
+          MnConvert.convert(inputfile, options)
+        end
+      rescue Error, RfcConverter::Error => e
         UI.say e.message
       end
 

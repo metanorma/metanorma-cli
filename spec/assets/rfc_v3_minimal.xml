@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rfc docName="draft-example-00" category="info" ipr="trust200902"
+     submissionType="IETF" consensus="true" version="3">
+  <front>
+    <title>Example Document</title>
+    <author fullname="John Doe" surname="Doe" initials="J.">
+      <organization>Example Org</organization>
+      <address>
+        <email>john@example.com</email>
+        <uri>http://example.com</uri>
+      </address>
+    </author>
+    <date month="January" year="2024"/>
+    <area>General</area>
+    <workgroup>Example WG</workgroup>
+    <abstract>
+      <t>This is an abstract.</t>
+    </abstract>
+  </front>
+  <middle>
+    <section anchor="s1">
+      <name>Introduction</name>
+      <t>Hello world.</t>
+      <ul>
+        <li>Item one</li>
+        <li>Item two</li>
+      </ul>
+    </section>
+    <section anchor="s2">
+      <name>Details</name>
+      <t>More text with <strong>bold</strong> and <em>italic</em>.</t>
+    </section>
+  </middle>
+  <back>
+    <references anchor="normative">
+      <name>Normative References</name>
+      <reference anchor="RFC2119" target="https://www.rfc-editor.org/info/rfc2119">
+        <front>
+          <title>Key Words</title>
+          <author fullname="S. Bradner"/>
+          <date month="March" year="1997"/>
+        </front>
+        <refcontent>RFC 2119</refcontent>
+        <seriesInfo name="IETF" value="RFC 2119"/>
+      </reference>
+    </references>
+  </back>
+</rfc>
