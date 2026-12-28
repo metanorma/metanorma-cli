@@ -50,25 +50,11 @@ module Metanorma
       end
 
       # Metanorma XML -> typed IETF document model -> AsciiDoc.
-      #
-      # The produced XML is parsed into the typed IETF document model
-      # root. Metanorma::Document::Adoc resolves its sections container
-      # by exact class name and knows only the base Standoc container, so
-      # the IETF root's IetfSections subclass would drop the whole
-      # document body; the bridge receives the same document parsed as
-      # the base Standoc root.
       def adoc
         load_adoc_writer!
         root = Metanorma::Ietf::Transformer.parse_semantic(metanorma_xml)
         load_ceradoc!
-        Metanorma::Document::Adoc.to_adoc(standoc_adoc_root(root))
-      end
-
-      def standoc_adoc_root(ietf_root)
-        stripped = ietf_root.to_xml.gsub(
-          %r{\sxmlns="https?://www\.metanorma\.org/ns/[^"]*"}, ""
-        )
-        Metanorma::Standoc::Document::Root.from_xml(stripped)
+        Metanorma::Document::Adoc.to_adoc(root)
       end
 
       def load_transformer!
