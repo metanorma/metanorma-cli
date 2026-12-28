@@ -38,14 +38,108 @@ module Metanorma
       def flavor_dictionary
         Metanorma::Cli.load_flavors
         harness_keys = harness_format_keys
+        processors = Metanorma::Registry.instance.processors
         ret = {}
-        Metanorma::Registry.instance.processors.each do |type_sym, processor|
-          formats = processor.output_formats.keys | harness_keys
-          ret[type_sym] = { format_keys: formats,
-                            input: processor.input_format }
+        processors.each do |type_sym, processor|
+          ret[type_sym] = flavor_dictionary_flavor(processor, harness_keys)
         end
+        flavor_dictionary_bases(ret, processors)
         flavor_dictionary_taste(ret, harness_keys.map(&:to_s))
         ret
+      end
+
+      # A flavor entry from its registered processor. A direct flavor
+      # carries its own flavor_data (taste-shaped config including
+      # output-extensions and base-flavor); a base flavor falls back to
+      # the processor's declared output formats.
+      def flavor_dictionary_flavor(processor, harness_keys)
+        data = processor_flavor_data(processor)
+        { format_keys: flavor_dictionary_formats(processor, data,
+                                                 harness_keys),
+          input: processor.input_format }
+      end
+
+      def flavor_dictionary_formats(processor, data, harness_keys)
+        extensions = flavor_data_extensions(data)
+        return extensions | harness_keys.map(&:to_s) if extensions
+
+        processor_output_formats(processor) | harness_keys
+      end
+
+      def processor_output_formats(processor)
+        processor.output_formats.keys |
+          processor_document_transformer_formats(processor)
+      end
+
+      def processor_document_transformer_formats(processor)
+        return [] unless processor.is_a?(Metanorma::Processor)
+        return [] unless Metanorma::Processor.public_method_defined?(
+          :document_transformers,
+        )
+
+        processor.document_transformers
+          .select { |_format, spec| spec[:suffix] }.keys
+      end
+
+      def processor_flavor_data(processor)
+        return unless processor.is_a?(Metanorma::Processor)
+        return unless Metanorma::Processor.public_method_defined?(:flavor_data)
+
+        processor.flavor_data
+      end
+
+      def flavor_data_config(data)
+        data&.config
+      end
+
+      def flavor_config_extensions(config)
+        override = config&.base_override
+        return unless override
+
+        extensions_from_attributes(override.value_attributes)
+      end
+
+      def extensions_from_attributes(attributes)
+        return unless attributes
+
+        extensions_from_string(attributes.output_extensions)
+      end
+
+      def extensions_from_string(raw)
+        return if raw.nil? || raw.to_s.strip.empty?
+
+        raw.split(",").map(&:strip).reject(&:empty?)
+      end
+
+      def flavor_data_extensions(data)
+        flavor_config_extensions(flavor_data_config(data))
+      end
+
+      def flavor_dictionary_bases(ret, processors)
+        processors.each do |type_sym, processor|
+          data = processor_flavor_data(processor)
+          base = base_flavor(type_sym, processor, data) or next
+          entry = ret[type_sym]
+          entry[:base_flavor] = base
+          entry[:native_keys] = ret[base][:format_keys] if ret[base]
+        end
+      end
+
+      # A direct flavor's base flavor: its flavor_data declares one
+      # (config.yaml base-flavor), or its processor converts through
+      # another flavor's Asciidoctor backend (OIML over ISO).
+      def base_flavor(type_sym, processor, data)
+        declared = flavor_data_config(data)&.base_flavor
+        return declared.to_sym unless declared.nil? || declared.to_s.empty?
+
+        backend = processor_backend(processor)
+        backend if backend && backend.to_sym != type_sym.to_sym
+      end
+
+      def processor_backend(processor)
+        return unless processor.is_a?(Metanorma::Processor)
+
+        processor.asciidoctor_backend
       end
 
       # Core offers these to every flavor (json, mko) outside the flavor's
@@ -67,17 +161,25 @@ module Metanorma
         false
       end
 
+      # A registered processor (a direct flavor) owns its own entry; a
+      # lingering taste registration must not override it.
       def flavor_dictionary_taste(ret, harness_keys)
         available_tastes.each do |taste|
-          format_keys, base_flavor = taste_format_keys(taste)
-          next unless ret[base_flavor]
+          next if ret[taste]
 
-          ret[taste] = { format_keys: Array(format_keys) | harness_keys,
-                         base_flavor: base_flavor,
-                         native_keys: ret[base_flavor][:format_keys],
-                         input: ret[base_flavor][:input] }
+          flavor_dictionary_taste_set(ret, taste, harness_keys)
         end
         ret
+      end
+
+      def flavor_dictionary_taste_set(ret, taste, harness_keys)
+        format_keys, base_flavor = taste_format_keys(taste)
+        return unless base_flavor && ret[base_flavor]
+
+        ret[taste] = { format_keys: Array(format_keys) | harness_keys,
+                       base_flavor: base_flavor,
+                       native_keys: ret[base_flavor][:format_keys],
+                       input: ret[base_flavor][:input] }
       end
 
       def available_tastes
@@ -85,14 +187,29 @@ module Metanorma
         tastes = Metanorma::Core::Flavors.available_tastes if
           defined?(Metanorma::Core::Flavors)
         return tastes if tastes&.any?
+        return [] unless defined?(Metanorma::TasteRegister)
 
         Metanorma::TasteRegister.instance.available_tastes
       end
 
       def taste_format_keys(type)
-        c = Metanorma::TasteRegister.instance.get_config(type.to_sym)
-        k1 = c.base_override.value_attributes.output_extensions&.split(",")
-        [k1, c.base_flavor.to_sym]
+        config = taste_config(type)
+        [flavor_config_extensions(config),
+         taste_base_flavor(type, config)]
+      end
+
+      def taste_config(type)
+        return unless defined?(Metanorma::TasteRegister)
+
+        Metanorma::TasteRegister.instance.get_config(type.to_sym)
+      end
+
+      def taste_base_flavor(type, config)
+        base = config&.base_flavor
+        return base.to_sym unless base.nil? || base.to_s.empty?
+        return unless defined?(Metanorma::Core::Flavors)
+
+        Metanorma::Core::Flavors.find(type.to_sym)&.base_flavor
       end
 
       def single_type_extensions(type)

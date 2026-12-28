@@ -3,12 +3,21 @@
 require "spec_helper"
 require "metanorma-core"
 
+begin
+  require "metanorma-iala"
+rescue LoadError
+  # metanorma-iala is an optional direct-flavor gem
+end
+
 # THE integration gate of the flavor/taste restructure: identity comes
-# from the core table, renderers resolve through it, and a real ISO
-# presentation-XML document renders through the resolved renderer.
+# from the core table, direct flavors register their own entries and
+# processor backends, renderers resolve through the table, and a real
+# ISO presentation-XML document renders through the resolved renderer.
 RSpec.describe "flavor table integration" do
   before do
     require "metanorma/iso/document"
+    require "metanorma-oiml"
+    require "metanorma-pdfa"
     require "metanorma-taste"
     # the taste register retries core-table registration on the aliases
     # boot step; find(:icc) alone does not trigger it
@@ -23,6 +32,35 @@ RSpec.describe "flavor table integration" do
     icc = Metanorma::Core::Flavors.find(:icc)
     expect(icc&.base_flavor).to eq(:iso)
     expect(Metanorma::Core::Flavors.table.canonical(:icc).name).to eq(:iso)
+  end
+
+  it "registers direct flavors with their processors and converter backends" do
+    oiml = Metanorma::Core::Flavors.find(:oiml)
+    expect(oiml).not_to be_nil
+    expect(oiml.base_flavor).to be_nil
+    expect(oiml.processor).to eq(Metanorma::Oiml::Processor)
+    expect(Metanorma::Core::FlavorLoader.asciidoctor_backend(:oiml))
+      .to eq(:iso)
+
+    pdfa = Metanorma::Core::Flavors.find(:pdfa)
+    expect(pdfa).not_to be_nil
+    expect(pdfa.base_flavor).to be_nil
+    expect(pdfa.processor).to eq(Metanorma::Pdfa::Processor)
+    expect(Metanorma::Core::FlavorLoader.asciidoctor_backend(:pdfa))
+      .to eq(:ribose)
+  end
+
+  it "registers the IALA direct flavor over the IHO converter backend" do
+    unless defined?(Metanorma::Iala::Processor)
+      skip "metanorma-iala is not installed"
+    end
+
+    iala = Metanorma::Core::Flavors.find(:iala)
+    expect(iala).not_to be_nil
+    expect(iala.base_flavor).to be_nil
+    expect(iala.processor).to eq(Metanorma::Iala::Processor)
+    expect(Metanorma::Core::FlavorLoader.asciidoctor_backend(:iala))
+      .to eq(:iho)
   end
 
   it "renders an ISO document through the table-resolved renderer" do

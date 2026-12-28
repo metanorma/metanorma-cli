@@ -13,17 +13,67 @@ end
 
 Fontist::Formula.update_formulas_repo
 
+def fonts_from_override(config)
+  override = config&.base_override
+  return unless override
+
+  override_fonts(override) || override_fonts_manifest(override)
+end
+
+def override_fonts(override)
+  fonts = override.value_attributes&.fonts
+  return unless fonts
+
+  fonts.split(";").map(&:strip).reject(&:empty?)
+end
+
+def override_fonts_manifest(override)
+  override.fonts_manifest&.keys
+end
+
+# A registered taste's own fonts, when metanorma-taste is available.
 def taste_fonts(flavor)
   require "metanorma-taste"
-  config = Metanorma::TasteRegister.get_config(flavor.to_sym)
-  override = config&.base_override
-  fonts = override&.value_attributes&.fonts
-  return fonts.split(";").map(&:strip).reject(&:empty?) if fonts
+  return nil unless defined?(Metanorma::TasteRegister)
 
-  # A taste whose fonts are declared as a manifest (family => weights)
-  override&.fonts_manifest&.keys
-rescue Metanorma::TasteRegister::UnknownTasteError, LoadError
+  config = Metanorma::TasteRegister.get_config(flavor.to_sym)
+  fonts_from_override(config)
+rescue LoadError, NameError
   nil
+end
+
+# A direct flavor carries its own taste-shaped configuration data on
+# the processor (Metanorma::Processor#flavor_data).
+def processor_flavor_data_fonts(processor)
+  return unless processor
+  return unless processor.is_a?(Metanorma::Processor)
+  return unless Metanorma::Processor.public_method_defined?(:flavor_data)
+
+  fonts_from_override(processor.flavor_data&.config)
+end
+
+def install_fonts(label, fonts)
+  puts "Processing fonts for #{label}..."
+  fonts.each do |font|
+    Fontist::Font.install(font, confirmation: "yes")
+    puts "- #{font}"
+  end
+  puts "Done."
+end
+
+def install_processor_fonts(gem_name, processor_class, manifest)
+  puts "Processing fonts for #{gem_name}..."
+  puts "Using #{processor_class} to retrieve fonts manifest."
+  puts "Fonts manifest for #{gem_name} (processor.fonts_manifest):"
+  puts "--------------------------------------------------"
+  puts manifest.inspect
+  puts "--------------------------------------------------"
+
+  fonts = Fontist::Manifest.from_hash(manifest)
+  fonts = fonts.install(confirmation: "yes")
+
+  puts "# #{gem_name} related fonts"
+  puts fonts.to_yaml
 end
 
 flavors.each do |flavor|
@@ -33,54 +83,41 @@ flavors.each do |flavor|
   # exists), so its font needs are the ISO set.
   flavor_name = "iso" if flavor_name == "expressdocs"
   gem_name = "metanorma-#{flavor_name}"
-  # Tastes declare their own font needs, and a taste may carry a bundled
-  # transformer gem with no Processor of its own (e.g. metanorma-oiml
-  # behind the oiml taste). The taste config wins over a Processor
-  # lookup whenever it defines the flavor.
-  if (fonts = taste_fonts(flavor_name))
-    puts "Processing fonts for taste '#{flavor_name}' (metanorma-taste)..."
-    fonts.each do |font|
-      Fontist::Font.install(font, confirmation: "yes")
-      puts "- #{font}"
-    end
-    puts "Done."
+  processor_class = "Metanorma::#{flavor_name.capitalize}::Processor"
+  processor = nil
+  processor_error = nil
+  begin
+    require gem_name
+    processor = Object.const_get(processor_class).new
+  rescue LoadError, NameError => e
+    processor_error = e
+  end
+
+  # Direct flavors and base flavors declare their fonts on the
+  # processor; a taste-only flavor (no processor of its own) or a
+  # legacy transformer gem falls back to the taste configuration.
+  if processor&.class&.public_method_defined?(:fonts_manifest)
+    install_processor_fonts(gem_name, processor_class,
+                            processor.fonts_manifest)
     next
   end
 
-  begin
-    require gem_name
-  rescue LoadError
-    raise
+  if (fonts = processor_flavor_data_fonts(processor)) && !fonts.empty?
+    install_fonts("direct flavor '#{flavor_name}'", fonts)
+    next
   end
 
-  # Determine the processor class based on the flavor
-  processor_class = "Metanorma::#{flavor_name.capitalize}::Processor"
+  if (fonts = taste_fonts(flavor_name)) && !fonts.empty?
+    install_fonts("taste '#{flavor_name}' (metanorma-taste)", fonts)
+    next
+  end
 
-  processor = Object
-    .const_get(processor_class)
-    .new
-
-  unless processor.respond_to?(:fonts_manifest)
+  if processor
     puts "#{gem_name} does not require any fonts. Skipping."
     exit(0)
   end
 
-  puts "Processing fonts for #{gem_name}..."
-  unless processor.respond_to?(:fonts_manifest)
-    die "#{processor_class} does not respond to :fonts_manifest"
-  end
-
-  puts "Using #{processor_class} to retrieve fonts manifest."
-  puts "Fonts manifest for #{gem_name} (processor.fonts_manifest):"
-  puts "--------------------------------------------------"
-  puts "#{processor.fonts_manifest.inspect}"
-  puts "--------------------------------------------------"
-
-  manifest = Fontist::Manifest.from_hash(processor.fonts_manifest)
-  manifest = manifest.install(confirmation: "yes")
-
-  puts "# #{gem_name} related fonts"
-  puts manifest.to_yaml
+  raise processor_error
 rescue LoadError => e
   die "Could not load gem '#{gem_name}': #{e.message}"
 rescue NameError => e
