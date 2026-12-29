@@ -74,5 +74,25 @@ RSpec.describe Metanorma::Cli::Command, "#convert" do
     expect(output).to include("Unsupported output format for RFC input")
     expect(File).not_to exist(out)
   end
+
+  it "detects RFC input from the root element without --input-format" do
+    out = File.join(work_dir, "converted.xml")
+    run_convert(fixture, "--output-format", "xml", "--output-file", out)
+
+    xml = File.read(out)
+    expect(xml).to include("<metanorma")
+    expect(xml).to include("Example Document")
+  end
+
+  it "rejects a root element that matches no converter" do
+    source = File.join(work_dir, "unknown.xml")
+    File.write(source, "<unknown-root/>")
+    out = File.join(work_dir, "converted.xml")
+    output = run_convert(source, "--output-format", "xml", "--output-file", out)
+
+    expect(output).to include("Cannot detect the input format of #{source}")
+    expect(output).to include("root element: unknown-root")
+    expect(File).not_to exist(out)
+  end
 end
 # rubocop:enable RSpec/ExampleLength, RSpec/MultipleExpectations

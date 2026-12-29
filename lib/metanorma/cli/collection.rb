@@ -1,5 +1,6 @@
 require "yaml"
 require "date"
+require "moxml"
 
 module Metanorma
   module Cli
@@ -168,10 +169,10 @@ module Metanorma
       end
 
       def xml_extract_options_from_file
-        xml = Nokogiri::XML File.read(file.to_s, encoding: "UTF-8", &:huge)
-        { "coverpage" => xml.at("//coverpage"),
-          "format" => xml.at("//format"),
-          "output_folder" => xml.at("//output_folder") }.compact
+        xml = Moxml.parse(File.read(file.to_s, encoding: "UTF-8"), strict: false)
+        { "coverpage" => xml.at("//coverpage")&.text&.strip,
+          "format" => xml.at("//format")&.text&.strip,
+          "output_folder" => xml.at("//output_folder")&.text&.strip }.compact
       end
     end
   end

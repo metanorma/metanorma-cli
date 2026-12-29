@@ -36,6 +36,39 @@ RSpec.describe Metanorma::Cli::Collection do
     expect(collection.options.key?("coverpage")).to be(false)
   end
 
+  it "takes coverpage, format and output_folder from an XML collection file" do
+    file = File.join(Dir.mktmpdir, "collection.xml")
+    File.write(
+      file,
+      <<~XML
+        <metanorma-collection>
+          <coverpage> cover.html </coverpage>
+          <format>html</format>
+          <output_folder>site</output_folder>
+        </metanorma-collection>
+      XML
+    )
+
+    collection = described_class.new(file, {})
+    collection.send(:extract_options_from_file)
+
+    expect(collection.options["coverpage"]).to eq("cover.html")
+    expect(collection.options["format"]).to eq("html")
+    expect(collection.options["output_folder"]).to eq("site")
+  end
+
+  it "leaves absent options out for an XML collection file" do
+    file = File.join(Dir.mktmpdir, "collection.xml")
+    File.write(file, "<metanorma-collection><bibdata/></metanorma-collection>")
+
+    collection = described_class.new(file, {})
+    collection.send(:extract_options_from_file)
+
+    expect(collection.options.key?("coverpage")).to be(false)
+    expect(collection.options.key?("format")).to be(false)
+    expect(collection.options.key?("output_folder")).to be(false)
+  end
+
   # metanorma-cli#495: --changed-since reaches the collection parser, and
   # a normal build calls it without the option.
   context "with --changed-since" do
