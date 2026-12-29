@@ -6,8 +6,9 @@ RSpec.describe "Metanorma" do
       allow(Metanorma::Cli::Generator).to receive(:run)
 
       command = %w(new -t iso -d standard ./tmp/my-iso-doc)
-      capture_stdout { Metanorma::Cli.start(command) }
+      _out, err, status = run_cli(command)
 
+      expect(status).to eq(0), err
       expect(Metanorma::Cli::Generator).to have_received(:run)
     end
 
@@ -23,8 +24,9 @@ RSpec.describe "Metanorma" do
           ./tmp/my-csd-doc
         )
 
-        capture_stdout { Metanorma::Cli.start(command) }
+        _out, err, status = run_cli(command)
 
+        expect(status).to eq(0), err
         expect(Metanorma::Cli::Generator).to have_received(:run)
           .with(
             "./tmp/my-csd-doc",

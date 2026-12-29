@@ -22,7 +22,8 @@ RSpec.describe Metanorma::Cli::WorkerPool do
       ENV["METANORMA_RACTOR_WORKERS"] = "4"
       expect(described_class.workers).to eq(4)
       expect(described_class.enabled?)
-        .to eq(Fractor::RUBY_4_0_OR_HIGHER)
+        .to eq(Fractor::RUBY_4_0_OR_HIGHER &&
+               described_class.ractor_gc_safe?)
     end
 
     it "treats a non-positive worker count as disabled" do
@@ -34,6 +35,22 @@ RSpec.describe Metanorma::Cli::WorkerPool do
       ENV["METANORMA_RACTOR_WORKERS"] = "4"
       stub_const("Fractor::RUBY_4_0_OR_HIGHER", false)
       expect(described_class.enabled?).to be(false)
+    end
+
+    it "is disabled on Windows Ruby before 4.1 (ruby/ruby#21537)" do
+      ENV["METANORMA_RACTOR_WORKERS"] = "4"
+      stub_const("Fractor::RUBY_4_0_OR_HIGHER", true)
+      stub_const("RUBY_PLATFORM", "x64-mingw-ucrt")
+      stub_const("RUBY_VERSION", "4.0.10")
+      expect(described_class.enabled?).to be(false)
+    end
+
+    it "is enabled on Windows Ruby 4.1" do
+      ENV["METANORMA_RACTOR_WORKERS"] = "4"
+      stub_const("Fractor::RUBY_4_0_OR_HIGHER", true)
+      stub_const("RUBY_PLATFORM", "x64-mingw-ucrt")
+      stub_const("RUBY_VERSION", "4.1.0")
+      expect(described_class.enabled?).to be(true)
     end
   end
 
@@ -48,6 +65,7 @@ RSpec.describe Metanorma::Cli::WorkerPool do
     it "pools a run of several documents" do
       ENV["METANORMA_RACTOR_WORKERS"] = "3"
       stub_const("Fractor::RUBY_4_0_OR_HIGHER", true)
+      stub_const("RUBY_PLATFORM", "x86_64-linux")
       expect(described_class.use_pool?(2)).to be(true)
       expect(described_class.use_pool?(73)).to be(true)
     end
@@ -55,6 +73,7 @@ RSpec.describe Metanorma::Cli::WorkerPool do
     it "keeps a single document on the sequential path" do
       ENV["METANORMA_RACTOR_WORKERS"] = "3"
       stub_const("Fractor::RUBY_4_0_OR_HIGHER", true)
+      stub_const("RUBY_PLATFORM", "x86_64-linux")
       expect(described_class.use_pool?(1)).to be(false)
     end
 

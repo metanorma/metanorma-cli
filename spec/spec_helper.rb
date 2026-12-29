@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "stringio"
 require "vcr"
 
 VCR.configure do |config|
@@ -9,7 +10,7 @@ end
 
 require "simplecov"
 SimpleCov.start do
-  add_filter "/spec/"
+  skip "/spec/"
 end
 
 require "bundler/setup"
@@ -18,6 +19,7 @@ require "metanorma/cli"
 require "fileutils"
 require "mn2pdf"
 require "xml-c14n"
+require "relaton/logger"
 
 Dir["./spec/support/**/*.rb"].sort.each { |file| require file }
 
@@ -45,7 +47,30 @@ RSpec.configure do |config|
 
   config.include_context "global helpers"
 
-  config.before(:each) do
+  # No example may write to the real stdout/stderr: everything a spec
+  # expects to read must come from the captured streams, not the suite log.
+  config.around do |example|
+    saved_stdout = $stdout
+    saved_stderr = $stderr
+    $stdout = StringIO.new
+    $stderr = StringIO.new
+    begin
+      example.run
+    ensure
+      $stdout = saved_stdout
+      $stderr = saved_stderr
+    end
+  end
+
+  config.before do
+    # The library loggers stay quiet in specs; assertions read the
+    # captured CLI output streams (per-Context, so per-Ractor safe).
+    Metanorma.configuration.logs = %i(fatal)
+    Relaton::Logger.reset_configuration!
+    Relaton::Logger.configure do |log_config|
+      log_config.logger_pool[:default] =
+        Relaton::Logger::Log.new(StringIO.new, levels: [Logger::FATAL])
+    end
   end
 
   config.after(:suite) do

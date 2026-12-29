@@ -98,12 +98,23 @@ module Metanorma
 
       # Change-aware build (#495): the metanorma gem skips unchanged
       # documents when given the git ref. Passed only when set, so a normal
-      # build calls the gem exactly as before.
+      # build calls the gem exactly as before. --no-valid reaches the
+      # collection too, so manifest document compiles honour it.
       def parse_options
-        return {} unless @changed_since
+        options = {}
+        if @changed_since
+          self.class.validate_changed_since!(@changed_since)
+          options[:changed_since] = @changed_since
+        end
+        options[:novalid] = true if no_valid_compile?
+        options
+      end
 
-        self.class.validate_changed_since!(@changed_since)
-        { changed_since: @changed_since }
+      def no_valid_compile?
+        return false unless @compile_options
+
+        @compile_options[:novalid] || @compile_options[:no_valid] ||
+          @compile_options["novalid"] || @compile_options["no_valid"]
       end
 
       def source_folder

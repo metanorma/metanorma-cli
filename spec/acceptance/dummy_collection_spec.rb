@@ -29,21 +29,13 @@ RSpec.describe "Dummy ISO 10303 Collection" do
   # EXPRESS-G figure is checked to actually render it.
   # rubocop:disable RSpec/ExampleLength, RSpec/MultipleExpectations
   it "renders the collection via metanorma site generate" do
-    output = errors = nil
-    output = capture_stdout do
-      errors = capture_stderr do
-        begin
-          Metanorma::Cli.start(
-            %w[site generate --no-install-fonts --no-valid --output-dir _site],
-          )
-        rescue SystemExit => e
-          # The command exits even on success; a nonzero status is the
-          # fatal-error mode this example exists to expose.
-          expect(e.status).to be_zero
-        end
-      end
-    end
+    output, errors, status = run_cli(
+      %w[site generate --no-install-fonts --no-valid --output-dir _site],
+    )
 
+    # The command exits even on success; a nonzero status is the
+    # fatal-error mode this example exists to expose.
+    expect(status).to be_zero
     expect(output).not_to include("FATAL ERRORS")
     expect(errors).not_to include("FATAL ERRORS")
 

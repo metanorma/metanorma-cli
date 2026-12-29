@@ -7,18 +7,23 @@ RSpec.describe "Metanorma" do
       stub_system_home_directory
 
       command = %w(template-repo add my-iso -y https://github.com/metanorma/mn-iso)
-      output = capture_stdout { Metanorma::Cli.start(command) }
+      out, err, status = run_cli(command)
 
-      expect(output).to include("Template repo: my-iso has been added successfully")
+      expect(status).to eq(0)
+      expect(err).to eq("")
+      expect(out)
+        .to include("Template repo: my-iso has been added successfully")
     end
 
     it "returns error for duplicate template" do
       stub_system_home_directory
 
       command = %w(template-repo add my-iso https://github.com/metanorma/mn-iso)
-      output = capture_stderr { Metanorma::Cli.start(command) }
+      out, err, status = run_cli(command)
 
-      expect(output).to include("Duplicate metanorma template")
+      expect(status).to eq(0)
+      expect(out).to eq("")
+      expect(err).to include("Duplicate metanorma template")
     end
   end
 end

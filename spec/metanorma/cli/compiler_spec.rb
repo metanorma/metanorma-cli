@@ -41,8 +41,10 @@ RSpec.describe Metanorma::Cli::Compiler do
     it "write files to specified output dir" do
       VCR.use_cassette "workgroup_fetch" do
         Dir.mktmpdir("rspec-") do |dir|
-          Metanorma::Cli.start(["spec/fixtures/sample-file.adoc", "-o", dir,
-                                "--no-install-fonts"])
+          _out, err, status = run_cli(
+            "spec/fixtures/sample-file.adoc", "-o", dir, "--no-install-fonts"
+          )
+          expect(status).to eq(0), err
           expect(File.exist?("#{dir}/sample-file.html")).to be true
           expect(File.exist?("#{dir}/sample-file.xml")).to be true
           expect(File.exist?("#{dir}/sample-file.presentation.xml")).to be true

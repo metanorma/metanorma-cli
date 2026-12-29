@@ -10,16 +10,18 @@ RSpec.describe "Config" do
   it "get creates config if not exists" do
     config_cli = Metanorma::Cli::Commands::Config.new
 
-    config_cli.get("arg1")
+    output = capture_stdout { config_cli.get("arg1") }
 
+    expect(output).to eq("nil\n")
     expect(File.exist?(@test_config)).to be true
   end
 
   it "print whole config" do
     config_cli = Metanorma::Cli::Commands::Config.new
 
-    config_cli.get
+    output = capture_stdout { config_cli.get }
 
+    expect(output).to start_with("---")
     expect(File.exist?(@test_config)).to be true
   end
 

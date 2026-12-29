@@ -1,4 +1,6 @@
 require "thor"
+require "metanorma/cli/output"
+require "metanorma/cli/shell"
 
 module Metanorma
   module Cli
@@ -12,12 +14,16 @@ module Metanorma
       end
 
       def self.info(message)
-        new.say(["[info]", message].join(": "))
+        say(["[info]", message].join(": "))
+      end
+
+      def self.warn(message)
+        new.error(message)
       end
 
       def self.debug(message, enabled: false)
         if enabled
-          new.say(["[debug]", message].join(": "))
+          say(["[debug]", message].join(": "))
         end
       end
 

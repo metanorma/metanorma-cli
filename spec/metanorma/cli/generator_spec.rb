@@ -6,13 +6,16 @@ RSpec.describe Metanorma::Cli::Generator do
       it "downloads and creates new document" do
         document = tmp_dir.join "my-document"
 
-        Metanorma::Cli::Generator.run(
-          document,
-          type: "csd",
-          doctype: "standard",
-          overwrite: true,
-        )
+        output = capture_stdout do
+          Metanorma::Cli::Generator.run(
+            document,
+            type: "csd",
+            doctype: "standard",
+            overwrite: true,
+          )
+        end
 
+        expect(output).to include("Creating")
         expect_document_to_include_base_templates(document)
       end
     end
@@ -27,14 +30,17 @@ RSpec.describe Metanorma::Cli::Generator do
         document = tmp_dir.join "my-custom-csd"
         template = "https://github.com/metanorma/mn-templates-csd"
 
-        Metanorma::Cli::Generator.run(
-          document,
-          type: "custom-csd",
-          overwrite: true,
-          doctype: "standard",
-          template: template,
-        )
+        output = capture_stdout do
+          Metanorma::Cli::Generator.run(
+            document,
+            type: "custom-csd",
+            overwrite: true,
+            doctype: "standard",
+            template: template,
+          )
+        end
 
+        expect(output).to include("Creating")
         expect_document_to_include_base_templates(document)
       end
     end
@@ -111,14 +117,17 @@ RSpec.describe Metanorma::Cli::Generator do
         document = tmp_dir.join "my-local-document"
         template = [Dir.home, ".metanorma", "templates", "csd"].join("/")
 
-        Metanorma::Cli::Generator.run(
-          document,
-          type: "csd",
-          overwrite: true,
-          doctype: "standard",
-          template: template,
-        )
+        output = capture_stdout do
+          Metanorma::Cli::Generator.run(
+            document,
+            type: "csd",
+            overwrite: true,
+            doctype: "standard",
+            template: template,
+          )
+        end
 
+        expect(output).to include("Creating")
         expect_document_to_include_base_templates(document)
       end
     end
@@ -181,7 +190,6 @@ RSpec.describe Metanorma::Cli::Generator do
     end
 
     %w[README.adoc document.adoc sections/01-scope.adoc].each do |file|
-      p "document=#{document} file=#{file}"
       expect(file_exits?(document, file)).to be_truthy
     end
   end

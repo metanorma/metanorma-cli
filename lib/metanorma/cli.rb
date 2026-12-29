@@ -41,13 +41,35 @@ module Metanorma
     rescue SignalException # `Interrupt` inherits from this
       UI.say("Process cancelled, exiting.")
     rescue Errors::FileNotFoundError => e
-      UI.say("Error: #{e}. \nNot sure what to run? try: metanorma help")
-      exit(Errno::ENOENT::Errno)
+      print_missing_input(e)
     rescue Errors::CollectionManifestError, Errors::EmptyFileListError => e
-      UI.say("Error: #{e}")
-      exit(1)
+      print_say_and_exit("Error: #{e}", 1)
+    rescue Errors::InvalidArgumentsError, Errors::MkoExporterError => e
+      print_error_and_exit(e.message)
+    rescue Errors::CompilationError => e
+      print_compilation_errors_and_exit(e.errors)
     rescue Errors::FatalCompilationError => e
       print_fatal_summary(e)
+    end
+
+    def self.print_missing_input(error)
+      print_say_and_exit("Error: #{error}. \nNot sure what to run? " \
+                         "try: metanorma help", Errno::ENOENT::Errno)
+    end
+
+    def self.print_say_and_exit(message, status)
+      UI.say(message)
+      exit(status)
+    end
+
+    def self.print_error_and_exit(message)
+      UI.error(message)
+      exit(1)
+    end
+
+    def self.print_compilation_errors_and_exit(errors)
+      errors.each { |error| UI.error(error) }
+      exit(1)
     end
 
     def self.root
@@ -104,8 +126,9 @@ module Metanorma
     end
 
     def self.print_fatal_summary(error)
-      $stdout.flush
-      $stderr.flush
+      [Output.out, Output.err].each do |io|
+        io.flush if io.respond_to?(:flush)
+      end
       UI.error(error.message)
       exit(-1)
     end

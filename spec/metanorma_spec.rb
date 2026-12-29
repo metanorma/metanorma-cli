@@ -1,5 +1,6 @@
 require "tmpdir"
 require "pathname"
+require "shellwords"
 require_relative "spec_helper"
 
 RSpec.describe Metanorma do
@@ -8,7 +9,6 @@ RSpec.describe Metanorma do
 
     FileUtils.mkdir_p(spec_assets_path)
     FileUtils.cp_r("spec/assets", spec_assets_path)
-    system "bundle install"
   end
 
   after :each do
@@ -93,39 +93,41 @@ RSpec.describe Metanorma do
   end
 
   it "non-zero exit code when metanorma compile for missing file" do
-    expect(compile_doc("not_existing.adoc")).to be false
+    _out, _err, status = compile_doc("not_existing.adoc")
+
+    expect(status.success?).to be(false)
   end
 
   it "warns when no standard type provided" do
     create_clean_test_files ASCIIDOC_CONFIGURED_HDR
-    stdout = `metanorma #{source_file} --no-install-fonts`
+    stdout, = run_metanorma(source_file, "--no-install-fonts")
     expect(stdout).to include "Please specify a standard type"
   end
 
   it "warns when bogus standard type requested" do
     create_clean_test_files ASCIIDOC_CONFIGURED_HDR
-    `metanorma -t bogus_format #{source_file}`
-    expect($?.exitstatus).not_to be == 0
+    _stdout, _stderr, status = run_metanorma("-t", "bogus_format", source_file)
+    expect(status.success?).to be(false)
   end
 
   it "warns when bogus format requested" do
     create_clean_test_files ASCIIDOC_CONFIGURED_HDR
-    stdout = `metanorma -t iso -f bogus_format #{source_file}`
+    stdout, = run_metanorma("-t", "iso", "-f", "bogus_format", source_file)
     expect(stdout).to include("Only source file format currently supported")
   end
 
   it "warns when no file provided" do
-    stdout = `metanorma -t iso -x html`
+    stdout, = run_metanorma("-t", "iso", "-x", "html")
     expect(stdout).to include "Need to specify a file to process"
   end
 
   it "gives version information" do
-    stdout = `metanorma -v -t iso`
+    stdout, = run_metanorma("-v", "-t", "iso")
     expect(stdout).to match(/Metanorma::Iso \d/)
   end
 
   it "shows log messages for a standard type" do
-    stdout = `metanorma -L -t iso`
+    stdout, = run_metanorma("-L", "-t", "iso")
     expect(stdout).to include("STANDOC_")
     expect(stdout).to include("ISODOC_")
     expect(stdout).to include("ISO_")
@@ -143,34 +145,31 @@ RSpec.describe Metanorma do
   end
 
   it "config handle not existing values in global config" do
-    stdout = `metanorma config get --global cli.not_exists`
+    stdout, = run_metanorma("config", "get", "--global", "cli.not_exists")
     expect(stdout).to eq("nil\n")
   end
 
   it "config test set global config" do
-    `metanorma config set --global cli.test true`
-    stdout = `metanorma config get --global cli.test`
+    run_metanorma("config", "set", "--global", "cli.test", "true")
+    stdout, = run_metanorma("config", "get", "--global", "cli.test")
     expect(stdout).to eq("true\n")
-    `metanorma config unset --global cli.test`
-    stdout = `metanorma config get --global cli.test`
+    run_metanorma("config", "unset", "--global", "cli.test")
+    stdout, = run_metanorma("config", "get", "--global", "cli.test")
     expect(stdout).to eq("nil\n")
   end
 
   it "config test set local value" do
     Dir.mktmpdir("rspec-") do |dir|
-      Dir.chdir(dir) do
-        `metanorma config set cli.not_exists true`
-        stdout = `metanorma config get cli.not_exists`
-        expect(stdout).to eq("true\n")
-      end
+      run_metanorma("config", "set", "cli.not_exists", "true", chdir: dir)
+      stdout, = run_metanorma("config", "get", "cli.not_exists", chdir: dir)
+      expect(stdout).to eq("true\n")
     end
   end
 
   it "config handle not existing values in local config" do
     Dir.mktmpdir("rspec-") do |dir|
-      Dir.chdir(dir) do
-        expect(`metanorma config get cli.not_exists`).to eq("nil\n")
-      end
+      stdout, = run_metanorma("config", "get", "cli.not_exists", chdir: dir)
+      expect(stdout).to eq("nil\n")
     end
   end
 
@@ -184,7 +183,6 @@ RSpec.describe Metanorma do
   context "with -r option specified" do
     it "with -r option specified loads the libary and compile document" do
       create_clean_test_files ASCIIDOC_PREAMBLE_HDR
-      system "bundle install"
       compile_doc(source_file, "-t iso -r metanorma-iso --no-install-fonts")
 
       expect_files_to_exists("test.xml", "test.html")
@@ -200,13 +198,14 @@ RSpec.describe Metanorma do
     it "metanorma-cli convert #{type}" do
       input = File.join(File.dirname(__FILE__), "assets", input_fname)
       Dir.mktmpdir("rspec-") do |dir|
-        Dir.chdir(dir) do
-          tmp_input = File.join(Dir.pwd, input_fname)
-          result = File.join(Dir.pwd, "result.xml")
-          FileUtils.cp input, tmp_input
-          `metanorma convert #{tmp_input} --output-file #{result} --debug`
-          expect_files_to_exists(result)
-        end
+        tmp_input = File.join(dir, input_fname)
+        result = File.join(dir, "result.xml")
+        FileUtils.cp input, tmp_input
+        out, err, status = run_metanorma(
+          "convert", tmp_input, "--output-file", result, "--debug", chdir: dir
+        )
+        expect(status.success?).to be(true), out + err
+        expect_files_to_exists(result)
       end
     end
   end
@@ -248,7 +247,9 @@ RSpec.describe Metanorma do
   end
 
   def compile_doc(source_file, options = "")
-    system("metanorma compile #{options} #{source_file} --no-install-fonts")
+    args = ["compile", *Shellwords.split(options), source_file.to_s,
+            "--no-install-fonts"]
+    run_metanorma(*args)
   end
 
   def expect_files_to_exists(*files)

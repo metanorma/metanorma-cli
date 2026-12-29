@@ -4,8 +4,6 @@
 require "spec_helper"
 require "tmpdir"
 require "fileutils"
-require "open3"
-require "rbconfig"
 
 # `metanorma compile --file-list PATH`: the listed documents are the whole
 # corpus of the run, so one shard of a large corpus names its own documents
@@ -44,30 +42,32 @@ RSpec.describe Metanorma::Cli::Command, "#compile" do
   end
 
   def compile_list(list, workers: "2")
-    exe = Metanorma::Cli.root_path.join("exe", "metanorma").to_s
-    Dir.chdir(work_dir) do
-      Open3.capture2e(
-        { "PWD" => work_dir, "METANORMA_RACTOR_WORKERS" => workers },
-        RbConfig.ruby, exe, "compile", "-t", "gb", "-x", "html",
-        "--no-install-fonts", "--agree-to-terms", "--file-list", list
-      )
-    end
+    run_metanorma(
+      "compile", "-t", "gb", "-x", "html", "--no-install-fonts",
+      "--agree-to-terms", "--file-list", list,
+      chdir: work_dir,
+      env: { "METANORMA_RACTOR_WORKERS" => workers }
+    )
   end
 
   it "refuses a positional FILENAME alongside the list" do
     list = write_list("a.adoc")
 
-    expect do
-      described_class.start(["compile", "--file-list", list, "b.adoc"])
-    end.to output(/not both/).to_stderr.and raise_error(SystemExit)
+    out, err, status = run_cli("compile", "--file-list", list, "b.adoc")
+
+    expect(status).to eq(1)
+    expect(out).to eq("")
+    expect(err).to include("not both")
   end
 
   it "fails the run when the list declares no documents" do
     list = write_list("# an empty shard")
 
-    expect { Metanorma::Cli.start(["compile", "--file-list", list]) }
-      .to output(/lists no documents/).to_stdout
-      .and raise_error(SystemExit)
+    out, err, status = run_cli("compile", "--file-list", list)
+
+    expect(status).to eq(1)
+    expect(err).to eq("")
+    expect(out).to include("lists no documents")
   end
 
   it "compiles the listed documents over the Ractor worker pool" do
@@ -77,9 +77,9 @@ RSpec.describe Metanorma::Cli::Command, "#compile" do
 
     documents = [write_document("first.adoc", "文件列表甲"),
                  write_document("second.adoc", "文件列表乙")]
-    output, status = compile_list(write_list(*documents))
+    output, err, status = compile_list(write_list(*documents))
 
-    expect(status.success?).to be(true), output
+    expect(status.success?).to be(true), output + err
     documents.each do |document|
       expect(File.exist?(document.sub(/\.adoc\z/, ".html"))).to be(true)
     end

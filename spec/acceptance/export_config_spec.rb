@@ -2,15 +2,19 @@ require "spec_helper"
 
 RSpec.describe "Metanorma" do
   describe "export-config" do
+    def cli_output(*args)
+      out, err, status = run_cli(*args)
+      expect(status).to eq(0), err
+      out
+    end
+
     context "without any type specified" do
       it "insists on type specification" do
-        command = %w(export-config)
-        output = capture_stdout { Metanorma::Cli.start(command) }
+        output = cli_output(%w(export-config))
         output.gsub!(/\s+/, " ")
         expect(output).to include("Please specify a standard type")
 
-        command = %w(export-config unknown-type)
-        output = capture_stdout { Metanorma::Cli.start(command) }
+        output = cli_output(%w(export-config unknown-type))
         output.gsub!(/\s+/, " ")
         expect(output).to include("please provide a valid type!")
       end
@@ -20,8 +24,7 @@ RSpec.describe "Metanorma" do
       it "exports configuration files for flavor to the export directory" do
         export_dir = "export-config-iso"
         FileUtils.rm_rf(export_dir) if Dir.exist?(export_dir)
-        command = %w(export-config iso)
-        output = capture_stdout { Metanorma::Cli.start(command) }
+        output = cli_output(%w(export-config iso))
         output.gsub!(/\s+/, " ")
 
         # Verify the output message indicates files were exported
@@ -46,12 +49,8 @@ RSpec.describe "Metanorma" do
       it "exports configuration files for taste to the export directory" do
         export_dir = "export-config-oiml"
         FileUtils.rm_rf(export_dir) if Dir.exist?(export_dir)
-        command = %w(export-config oiml)
-        output = capture_stdout { Metanorma::Cli.start(command) }
+        output = cli_output(%w(export-config oiml))
         output.gsub!(/\s+/, " ")
-
-        # Debug: Print full output
-        warn "Full output: #{output}"
 
         # Verify the output message indicates files were exported
         expect(output).to include("Exported")
@@ -80,12 +79,6 @@ RSpec.describe "Metanorma" do
           # So they end up in taste/{taste}/*
           expect(File.exist?(File.join(export_dir,
                                        "taste/oiml/config.yaml"))).to be true
-        elsif output.include?("No files found in metanorma-taste")
-          # Taste data directory empty or doesn't exist
-          warn "Taste data not found - this is expected if metanorma-taste gem structure changed"
-        elsif output.include?("metanorma-taste is not installed")
-          # Gem not installed - skip taste verification
-          warn "metanorma-taste gem not installed - skipping taste verification"
         end
 
         FileUtils.rm_rf(export_dir) if Dir.exist?(export_dir)

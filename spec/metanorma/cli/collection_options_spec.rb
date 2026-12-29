@@ -58,6 +58,13 @@ RSpec.describe Metanorma::Cli::Collection do
       expect(Metanorma::Collection).to have_received(:parse).with(file)
     end
 
+    it "passes --no-valid to the collection parser" do
+      allow(Metanorma::Collection).to receive(:parse)
+      described_class.new(file, { compile: { novalid: true } }).collection_file
+      expect(Metanorma::Collection).to have_received(:parse)
+        .with(file, novalid: true)
+    end
+
     context "when the metanorma gem predates changed_since" do
       before do
         old_parse = Class.new { def self.parse(file) = file }.method(:parse)
@@ -149,9 +156,10 @@ RSpec.describe Metanorma::Cli, ".start with an unloadable manifest" do
     path = File.join(Dir.mktmpdir, "collection.yml")
     File.write(path, "")
 
-    expect do
-      expect { described_class.start(["collection", path]) }
-        .to raise_error(SystemExit) { |e| expect(e.status).to eq(1) }
-    end.to output(/Error: cannot load collection manifest/).to_stdout
+    output, err, status = run_cli("collection", path)
+
+    expect(status).to eq(1)
+    expect(err).to eq("")
+    expect(output).to include("Error: cannot load collection manifest")
   end
 end

@@ -1,4 +1,6 @@
 require "json"
+require "metanorma/cli/output"
+require "metanorma/cli/ui"
 
 module Metanorma
   module Cli
@@ -28,8 +30,8 @@ module Metanorma
         end
 
         # @return [Integer] exit status (0 equivalent / 1 different /
-        #   2 error); output goes to the given IO (default $stdout)
-        def run(out = $stdout)
+        #   2 error); output goes to the given IO (default the CLI output)
+        def run(out = Metanorma::Cli::Output.out)
           return EXIT_ERROR unless files_exist?
 
           require "canon"
@@ -39,7 +41,7 @@ module Metanorma
           configure_canon
           report(compare_documents(format), out)
         rescue StandardError => e
-          warn "metanorma diff: #{e.class}: #{e.message}"
+          Metanorma::Cli::UI.warn "metanorma diff: #{e.class}: #{e.message}"
           EXIT_ERROR
         end
 
@@ -47,8 +49,10 @@ module Metanorma
 
         def files_exist?
           [@file1, @file2].all? do |f|
-            File.file?(f) ||
-              (warn("metanorma diff: no such file: #{f}") && false)
+            next true if File.file?(f)
+
+            Metanorma::Cli::UI.warn "metanorma diff: no such file: #{f}"
+            false
           end
         end
 
@@ -69,9 +73,11 @@ module Metanorma
         end
 
         def reject_format
-          warn "metanorma diff: unsupported input format for " \
-               "#{File.extname(@file1)} — semantic diff handles " \
-               "#{FORMAT_BY_EXT.keys.join(', ')} (or pass --input-format)"
+          formats = FORMAT_BY_EXT.keys.join(", ")
+          Metanorma::Cli::UI.warn "metanorma diff: unsupported input format " \
+                                  "for #{File.extname(@file1)} — semantic " \
+                                  "diff handles #{formats} " \
+                                  "(or pass --input-format)"
           EXIT_ERROR
         end
 
@@ -132,7 +138,8 @@ module Metanorma
         def color?
           return false if @options[:color] == false
 
-          $stdout.tty?
+          out = Metanorma::Cli::Output.out
+          out.respond_to?(:tty?) && out.tty?
         end
 
         # canon has no machine-readable report; serialise its DiffNode

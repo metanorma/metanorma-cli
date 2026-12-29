@@ -31,11 +31,7 @@ module MetanormaConvertSpecData
     end
 
     def run_convert(fixture, *args)
-      original = $stdout
-      $stdout = StringIO.new
       Metanorma::Cli.start(["convert", fixture, *args])
-    ensure
-      $stdout = original
     end
   end
 end
@@ -50,7 +46,10 @@ RSpec.describe Metanorma::Cli::Command, "#convert" do
   after { FileUtils.remove_entry(work_dir) }
 
   def run_convert(*args)
-    capture_stdout { Metanorma::Cli.start(["convert", *args]) }
+    out, err, status = run_cli("convert", *args)
+    expect(status).to eq(0), err
+    expect(err).to eq("")
+    out
   end
 
   it "writes NISO STS XML for --output_format niso" do

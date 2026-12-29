@@ -3,7 +3,6 @@
 require "spec_helper"
 require "tmpdir"
 require "fileutils"
-require "rbconfig"
 
 # metanorma-cli#490: the default include jail is the working directory
 # (Asciidoctor's own default, the pre-#489 behavior) — compiles from a
@@ -27,6 +26,7 @@ RSpec.describe "base_dir default" do # rubocop:disable RSpec/DescribeClass
         :doctype: international-standard
         :docstage: 30
         :copyright-year: 2026
+        :novalid:
 
         [prefatory]
         include::../templates/preamble.adoc[]
@@ -41,14 +41,16 @@ RSpec.describe "base_dir default" do # rubocop:disable RSpec/DescribeClass
   after { FileUtils.rmtree(root) }
 
   def compile(*args)
-    exe = Metanorma::Cli.root_path.join("exe", "metanorma").to_s
-    Dir.chdir(root) do
-      # PWD must match the chdir: File.expand_path(".") honors the
-      # inherited environment value, and the suite's stale PWD would
-      # point the compile at the checkout.
-      system({ "PWD" => root }, RbConfig.ruby, exe, "compile", "-x", "xml",
-             "-t", "iso", "--no-install-fonts", *args, "doc/document.adoc")
-    end
+    # PWD must match the chdir: File.expand_path(".") honors the
+    # inherited environment value, and the suite's stale PWD would
+    # point the compile at the checkout.
+    out, err, status = run_metanorma(
+      "compile", "-x", "xml", "-t", "iso", "--no-install-fonts", *args,
+      "doc/document.adoc",
+      chdir: root
+    )
+    expect(status.success?).to be(true), out + err
+    out
   end
 
   it "resolves an upward include when compiled from the root" do
