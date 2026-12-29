@@ -168,8 +168,17 @@ module Metanorma
                                    "whose sources changed since it, keeping " \
                                    "the existing output of the others"
 
-      def collection(filename = nil)
-        if filename
+      COLLECTION_ACTIONS = %w[validate plan build].freeze
+      HELP_SWITCHES = %w[-h --help -?].freeze
+
+      def collection(*args)
+        filename = args.first
+
+        if COLLECTION_ACTIONS.include?(filename)
+          run_document_collection(args)
+        elsif HELP_SWITCHES.include?(filename)
+          help("collection")
+        elsif filename
           coll_options = options.dup
           coll_options[:compile] = filter_compile_options(coll_options)
           Metanorma::Cli::Collection.render(filename, coll_options)
@@ -344,6 +353,38 @@ module Metanorma
 
       desc "config", "Manage configuration file"
       subcommand :config, Metanorma::Cli::Commands::Config
+
+      private
+
+      # `metanorma collection validate|plan|build` runs the config-driven
+      # collection pipeline in the consolidated metanorma gem; a bare
+      # `metanorma collection FILE` keeps the legacy manifest rendering.
+      def run_document_collection(args)
+        cli = document_collection_cli(args.first)
+        status = cli.run(document_collection_argv(args))
+        exit(status) unless status.zero?
+      rescue StandardError => e
+        UI.say("Error: #{e.message}")
+        exit(1)
+      end
+
+      def document_collection_cli(action)
+        require "metanorma/document"
+        Metanorma::Document::CLI
+      rescue LoadError, NameError
+        UI.say("Error: `metanorma collection #{action}` needs " \
+               "Metanorma::Document::CLI from the metanorma gem, which the " \
+               "installed metanorma gem does not provide")
+        exit(1)
+      end
+
+      def document_collection_argv(args)
+        if args.drop(1).any? { |arg| HELP_SWITCHES.include?(arg) }
+          ["collection", "--help"]
+        else
+          ["collection", *args]
+        end
+      end
 
       def self.exit_on_failure?
         true
