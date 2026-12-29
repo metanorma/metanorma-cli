@@ -11,6 +11,13 @@ bin_file = Pathname.new(__FILE__).realpath
 # add self to libpath
 $:.unshift File.expand_path("../../lib", bin_file)
 
+# CRuby reads the GC malloc limits at boot only, and GC.config has no
+# runtime knob for them: re-execute once with raised limits when the
+# caller set none. Explicit RUBY_GC_* values win; METANORMA_NO_GC_TUNING
+# opts out (metanorma/metanorma#2045).
+require "metanorma/cli/gc_tuning"
+Metanorma::Cli::GcTuning.apply!(ARGV, __FILE__)
+
 # Fixes https://github.com/rubygems/rubygems/issues/1420
 require "rubygems/specification"
 

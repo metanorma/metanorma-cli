@@ -18,6 +18,7 @@ module Metanorma
     autoload :FileList, "metanorma/cli/file_list"
     autoload :WorkerPool, "metanorma/cli/worker_pool"
     autoload :Progress, "metanorma/cli/progress"
+    autoload :GcTuning, "metanorma/cli/gc_tuning"
 
     def self.load_flavors
       Metanorma::Flavor.load_flavors
