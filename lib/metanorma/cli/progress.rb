@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "metanorma/cli/output"
+
 module Metanorma
   module Cli
     # Progress monitor facade for the Ractor worker pool.
@@ -27,7 +29,7 @@ module Metanorma
       autoload :JsonRenderer, "metanorma/cli/progress/json_renderer"
 
       class << self
-        def mode(explicit: nil, io: $stdout, env: ENV)
+        def mode(explicit: nil, io: Metanorma::Cli::Output.out, env: ENV)
           value = (explicit || env["METANORMA_PROGRESS"]).to_s.strip.downcase
           return value.to_sym if MODES.include?(value)
 
@@ -39,7 +41,7 @@ module Metanorma
             !env.key?("CI")
         end
 
-        def build(mode: nil, io: $stdout, env: ENV)
+        def build(mode: nil, io: Metanorma::Cli::Output.out, env: ENV)
           renderer_for(self.mode(explicit: mode, io: io, env: env),
                        io: io, env: env)
         end

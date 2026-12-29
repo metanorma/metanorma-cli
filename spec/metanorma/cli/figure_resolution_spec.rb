@@ -3,7 +3,6 @@
 require "spec_helper"
 require "tmpdir"
 require "fileutils"
-require "rbconfig"
 
 # metanorma-iso#1776: figure targets in schema-rendered documents
 # resolve and render — the ISO 10303 / WG 12 layout where each figure
@@ -60,15 +59,15 @@ RSpec.describe "figure resolution in schema documents" do # rubocop:disable RSpe
   after { FileUtils.rmtree(root) }
 
   def compile(*args)
-    exe = Metanorma::Cli.root_path.join("exe", "metanorma").to_s
-    Dir.chdir(root) do
-      system({ "PWD" => root }, RbConfig.ruby, exe, "compile", "-x", "html",
-             "-t", "iso", "--no-install-fonts", *args, "document.adoc")
-    end
+    run_metanorma(
+      "compile", "-x", "html", "-t", "iso", "--no-install-fonts", *args,
+      "document.adoc", chdir: root
+    )
   end
 
   it "renders schema-adjacent figures through the document's imagesdir" do
-    expect(compile).to be_truthy
+    out, err, status = compile
+    expect(status.success?).to be(true), out + err
 
     html = File.read(File.join(root, "document.html"))
     # The figure renders (inline SVG or SVG data URI) — never silently

@@ -30,21 +30,16 @@ RSpec.describe "Metanorma" do
       end
     end
 
-    # A failed compile exits the process (SystemExit), which fails the example.
     def compile_json(type, source)
       Dir.mktmpdir("rspec-json-out-") do |out|
-        capture_stdout do
-          Metanorma::Cli.start(["compile", "-t", type, "-x", "json",
-                                "--no-install-fonts", "--no-valid",
-                                "-o", out, source])
-        end
-
+        stdout, stderr, status = run_cli(
+          ["compile", "-t", type, "-x", "json", "--no-install-fonts",
+           "--no-valid", "-o", out, source],
+        )
+        expect(status).to eq(0), stdout + stderr
         json = File.join(out, "#{File.basename(source, '.adoc')}.json")
         JSON.parse(File.read(json))
       end
-    rescue SystemExit => e
-      raise RSpec::Expectations::ExpectationNotMetError,
-            "JSON compile for #{type} exited with status #{e.status}"
     end
 
     def clause_titles(node)
@@ -71,8 +66,10 @@ RSpec.describe "Metanorma" do
       it "passes the ISO flavor and JSON output request to Metanorma" do
         allow(Metanorma::Compile).to receive(:new).and_return(compiler)
         command = %w(compile -t iso -x json --no-install-fonts) << source
-        Metanorma::Cli.start(command)
+        _out, err, status = run_cli(command)
 
+        expect(status).to eq(0), err
+        expect(err).to eq("")
         expect(compiler).to have_received(:compile)
           .with(source, hash_including(type: "iso", extension_keys: [:json]))
       end

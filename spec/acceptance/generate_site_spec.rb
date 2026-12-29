@@ -25,7 +25,8 @@ RSpec.describe "Metanorma" do
       end
 
       it "reports the version before compiling", :aggregate_failures do
-        output = capture_stdout { Metanorma::Cli.start(command) }
+        output, err, status = run_cli(command)
+        expect(status).to eq(0), err
         expect(output).to include("--changed-since needs a metanorma gem",
                                   "installed metanorma #{Metanorma::VERSION}")
         expect(Metanorma::Cli::Compiler).not_to have_received(:compile)
@@ -39,8 +40,9 @@ RSpec.describe "Metanorma" do
       allow(Metanorma::Cli::Compiler).to receive(:compile)
       command = %W(site generate #{source_dir} -o #{output_dir})
 
-      output = capture_stdout { Metanorma::Cli.start(command) }
+      output, err, status = run_cli(command)
 
+      expect(status).to eq(0), err
       expect(output).to include("Site has been generated at #{output_dir}")
       expect(Metanorma::Cli::SiteGenerator).to have_received(:generate!).with(
         source_dir,
@@ -74,8 +76,9 @@ RSpec.describe "Metanorma" do
       command = %W(site generate #{source_dir} -o #{output_dir}
                    --continue-without-fonts -S)
 
-      output = capture_stdout { Metanorma::Cli.start(command) }
+      output, err, status = run_cli(command)
 
+      expect(status).to eq(0), err
       expect(output).to include("Site has been generated at #{output_dir}")
       expect(Metanorma::Cli::SiteGenerator).to have_received(:generate!).with(
         source_dir,
@@ -114,8 +117,9 @@ RSpec.describe "Metanorma" do
       allow(Metanorma::Cli::Compiler).to receive(:compile)
       command = %W(site generate #{source_dir} -o #{output_dir} -x rxl)
 
-      output = capture_stdout { Metanorma::Cli.start(command) }
+      output, err, status = run_cli(command)
 
+      expect(status).to eq(0), err
       expect(output).to include("Site has been generated at #{output_dir}")
       expect(Metanorma::Cli::Compiler).to have_received(:compile)
         .at_least(:once)
@@ -128,8 +132,9 @@ RSpec.describe "Metanorma" do
     it "usages pwd as default source path" do
       allow(Metanorma::Cli::SiteGenerator).to receive(:generate!)
 
-      Metanorma::Cli.start(%w(site generate))
+      _out, err, status = run_cli(%w(site generate))
 
+      expect(status).to eq(0), err
       expect(Metanorma::Cli::SiteGenerator).to have_received(:generate!).with(
         Pathname.pwd, any_args
       )
@@ -146,8 +151,9 @@ RSpec.describe "Metanorma" do
         --stylesheet #{stylesheet_path}
       )
 
-      capture_stdout { Metanorma::Cli.start(command) }
+      _out, err, status = run_cli(command)
 
+      expect(status).to eq(0), err
       expect(Metanorma::Cli::SiteGenerator).to have_received(:generate!).with(
         source_dir,
         hash_including(template_dir: Pathname.pwd.join(template_dir),
@@ -173,24 +179,19 @@ RSpec.describe "Metanorma" do
     it "returns non-zero status code on fatal error" do
       command = %W(site generate #{source_dir})
 
-      expect { Metanorma::Cli.start(command) }
-        .to raise_error(SystemExit) { |e|
-          expect(e.status).to eq(-1)
-        }
+      out, _err, status = run_cli(command)
+
+      expect(status).to eq(-1)
+      expect(out).not_to include("Site has been generated")
     end
 
     it "print UI.error on fatal errors" do
       command = %W(site generate #{source_dir})
 
-      exit_called = false
-      output = capture_stderr do
-        Metanorma::Cli.start(command)
-      rescue SystemExit
-        exit_called = true
-      end
+      _out, err, status = run_cli(command)
 
-      expect(exit_called).to eq(true)
-      expect(output).to include("Fatal compilation error(s)")
+      expect(status).to eq(-1)
+      expect(err).to include("Fatal compilation error(s)")
     end
   end
 end

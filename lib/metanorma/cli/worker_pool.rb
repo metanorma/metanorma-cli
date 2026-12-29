@@ -2,6 +2,7 @@
 
 require "fractor"
 require "metanorma/cli/compiler"
+require "metanorma/cli/output"
 require "metanorma/cli/progress"
 
 module Metanorma
@@ -34,6 +35,7 @@ module Metanorma
     class WorkerPool
       ENV_KEY = "METANORMA_RACTOR_WORKERS"
       TICK_SECS = 0.1
+      JOIN_TIMEOUT = 5
 
       class << self
         def workers
@@ -42,7 +44,22 @@ module Metanorma
         end
 
         def enabled?
-          workers.positive? && Fractor::RUBY_4_0_OR_HIGHER
+          workers.positive? && Fractor::RUBY_4_0_OR_HIGHER &&
+            ractor_gc_safe?
+        end
+
+        # Ruby on Windows before 4.1 hangs in GC while another Ractor
+        # waits (ruby/ruby#21537): a GC in one Ractor blocks while a
+        # second Ractor sleeps. Keep the pool off there; the sequential
+        # path compiles the same documents.
+        def ractor_gc_safe?
+          return true unless windows?
+
+          Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("4.1.0")
+        end
+
+        def windows?
+          /mswin|mingw|cygwin/.match?(RUBY_PLATFORM)
         end
 
         # Whether a run of +document_count+ documents belongs on the pool:
@@ -153,8 +170,8 @@ module Metanorma
         end
       end
 
-      def initialize(workers: self.class.workers, progress: nil, io: $stdout,
-                     env: ENV)
+      def initialize(workers: self.class.workers, progress: nil,
+                     io: Metanorma::Cli::Output.out, env: ENV)
         @workers = workers
         @progress_mode = progress
         @io = io
@@ -198,6 +215,9 @@ module Metanorma
         progress.start(total: files.size, workers: @workers, files: files)
         { started: started, requests: requests, service: service,
           works: works, ticker: start_ticker(progress), logs: new_logs }
+      rescue Exception # rubocop:disable Lint/RescueException
+        stop_pdf_service(requests, service) if service
+        raise
       end
 
       def new_logs
@@ -302,7 +322,15 @@ module Metanorma
           control[:stopped] = true
           control[:cond].signal
         end
-        control[:thread].join
+        join_thread(control[:thread])
+      end
+
+      # A helper thread that does not stop within the timeout is killed:
+      # a wedged sibling must never keep the CLI process alive.
+      def join_thread(thread)
+        thread.join(JOIN_TIMEOUT) || thread.kill
+      rescue StandardError
+        nil
       end
 
       # The single serialized PDF lane: one thread of the main Ractor
@@ -374,10 +402,12 @@ module Metanorma
       # rubocop:enable Lint/RescueException
 
       def stop_pdf_service(requests, service)
-        requests.send(:stop)
-        service.join
-      rescue StandardError
-        nil
+        begin
+          requests.send(:stop)
+        rescue StandardError
+          nil
+        end
+        join_thread(service)
       end
 
       def build_summary(jobs, files, results, logs, elapsed)

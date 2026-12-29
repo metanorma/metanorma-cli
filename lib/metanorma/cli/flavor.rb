@@ -153,10 +153,13 @@ module Metanorma
         keys
       end
 
+      # MKO (metanorma/mko) ships inside the consolidated metanorma gem:
+      # the exporter is the Metanorma::Mko module (metanorma/mko and
+      # metanorma/mko/model), not a separate metanorma-mko gem.
       def mko_available?
         Kernel.require "metanorma/mko"
         Kernel.require "metanorma/mko/model"
-        true
+        defined?(Metanorma::Mko) && Metanorma::Mko.respond_to?(:export)
       rescue LoadError, StandardError
         false
       end
@@ -337,7 +340,8 @@ module Metanorma
       # merge - the list is the whole corpus of this run.
       def file_list_documents(file_name)
         if file_name
-          abort "Specify either --file-list or a FILENAME, not both"
+          raise Errors::InvalidArgumentsError,
+                "Specify either --file-list or a FILENAME, not both"
         end
         FileList.read(options[:file_list])
       end
@@ -346,8 +350,7 @@ module Metanorma
         check_mko_exporter(options[:extensions])
         Metanorma::Cli.load_flavors
         errors = Metanorma::Cli::Compiler.compile(filename, options)
-        errors.each { |error| Util.log(error, :error) }
-        abort if errors.any?
+        raise Errors::CompilationError, errors if errors.any?
       end
 
       # Compile several documents, over the Ractor worker pool when
@@ -369,8 +372,7 @@ module Metanorma
           { file: document, options: pool_compile_options }
         end
         errors = WorkerPool.new.compile(jobs).flat_map { |result| result[:errors] }
-        errors.each { |error| Util.log(error, :error) }
-        abort if errors.any?
+        raise Errors::CompilationError, errors if errors.any?
       end
 
       # metanorma's compile option is `novalid`; the CLI spells the switch
@@ -388,7 +390,9 @@ module Metanorma
         return unless requests_mko
         return if mko_available?
 
-        abort "MKO output requires the metanorma-mko gem"
+        raise Errors::MkoExporterError,
+              "MKO output requires the MKO exporter bundled in " \
+              "the metanorma gem"
       end
 
       def export_config_flavor(type)

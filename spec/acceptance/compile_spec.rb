@@ -6,8 +6,10 @@ RSpec.describe "Metanorma" do
       command = %W(compile -t iso #{sample_asciidoc_file})
       allow(Metanorma::Cli::Compiler).to receive(:compile).and_return []
 
-      capture_stdout { Metanorma::Cli.start(command) }
+      out, err, status = run_cli(command)
 
+      expect(status).to eq(0), err
+      expect(out).to eq("")
       expect(Metanorma::Cli::Compiler).to have_received(:compile)
         .with(
           sample_asciidoc_file,
@@ -24,8 +26,10 @@ RSpec.describe "Metanorma" do
       allow(Metanorma::Cli::Compiler).to receive(:compile).and_return([])
 
       command = %W(compile -t iso #{sample_file_with_wildcard})
-      capture_stdout { Metanorma::Cli.start(command) }
+      out, err, status = run_cli(command)
 
+      expect(status).to eq(0), err
+      expect(out).to eq("")
       expect(Metanorma::Cli::Compiler).to have_received(:compile).thrice
       expect(Metanorma::Cli::Compiler).to have_received(:compile)
         .with(
@@ -41,11 +45,11 @@ RSpec.describe "Metanorma" do
 
   describe "failure" do
     it "returns the correct status code" do
-      command = %w(compile -t iso invalid-file)
-      expect { Metanorma::Cli.start(command) }
-        .to raise_error(SystemExit) { |e|
-          expect(e.status).to eq(Errno::ENOENT::Errno)
-        }
+      out, err, status = run_cli(%w(compile -t iso invalid-file))
+
+      expect(status).to eq(Errno::ENOENT::Errno)
+      expect(err).to eq("")
+      expect(out).to include("does not exist")
     end
   end
 

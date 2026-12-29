@@ -17,7 +17,10 @@ RSpec.describe Metanorma::Cli::Command, "#convert" do
   after { FileUtils.remove_entry(work_dir) }
 
   def run_convert(*args)
-    capture_stdout { Metanorma::Cli.start(["convert", *args]) }
+    out, err, status = run_cli("convert", *args)
+    expect(status).to eq(0), err
+    expect(err).to eq("")
+    out
   end
 
   it "writes Metanorma XML for --output_format xml" do

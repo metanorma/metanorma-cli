@@ -10,25 +10,31 @@ RSpec.describe Metanorma::Cli::Commands::Diff do
 
   def run_diff(file1, file2, options = {})
     out = StringIO.new
-    status = described_class.new(file1, file2, options).run(out)
-    [status, out.string]
+    status = nil
+    _stdout, err = capture_io do
+      status = described_class.new(file1, file2, options).run(out)
+    end
+    [status, out.string, err]
   end
 
   it "reports a cosmetically different document as equivalent" do
-    status, output = run_diff(base, cosmetic)
+    status, output, err = run_diff(base, cosmetic)
     expect(status).to eq 0
+    expect(err).to eq("")
     expect(output).to include("Equivalent")
   end
 
   it "reports a semantic change with a non-zero status" do
-    status, output = run_diff(base, changed, color: false)
+    status, output, err = run_diff(base, changed, color: false)
     expect(status).to eq 1
+    expect(err).to eq("")
     expect(output).to include("gadget")
   end
 
   it "emits a machine-readable JSON report" do
-    status, output = run_diff(base, changed, format: "json")
+    status, output, err = run_diff(base, changed, format: "json")
     expect(status).to eq 1
+    expect(err).to eq("")
     report = JSON.parse(output)
     expect(report["equivalent"]).to be false
     expect(report["normative_count"]).to be > 0
@@ -39,14 +45,19 @@ RSpec.describe Metanorma::Cli::Commands::Diff do
   it "rejects an input format canon cannot parse" do
     exp = File.join(fixtures, "sample.exp")
     File.write(exp, "SCHEMA synthetic;\nEND_SCHEMA;\n")
-    status, = run_diff(exp, exp)
+    status, _output, err = run_diff(exp, exp)
     expect(status).to eq 2
+    expect(err).to include("metanorma diff: unsupported input format for .exp")
   ensure
     File.delete(exp) if File.exist?(exp)
   end
 
   it "returns the error status for a missing file" do
-    status, = run_diff(base, File.join(fixtures, "nonexistent.xml"))
+    status, _output, err = run_diff(base,
+                                    File.join(fixtures, "nonexistent.xml"))
     expect(status).to eq 2
+    expect(err)
+      .to include("metanorma diff: no such file",
+                  File.join(fixtures, "nonexistent.xml"))
   end
 end
