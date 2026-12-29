@@ -60,6 +60,12 @@ module Metanorma
         Pass --file-list PATH to compile the documents listed in PATH
         (one path per line) instead of FILENAME.
 
+        --diagnostics-jsonl FILE writes the compile's Precono diagnostics
+        as JSON Lines (one Precono::Diagnostic JSON object per line).
+        --log-jsonl FILE turns the Precono log channels on and writes
+        their Precono::LogEvent records as JSON Lines; --log-level sets
+        the minimum level (default: info).
+
         Run `metanorma list-doctypes` to see the formats each type supports.
       DESC
       option :type, aliases: "-t", desc: "Type of standard to generate"
@@ -110,6 +116,15 @@ module Metanorma
                    "jail at this directory (default: the working " \
                    "directory; set it when compiling from elsewhere or " \
                    "when the collection lane declares base-dir)"
+      option :diagnostics_jsonl,
+             desc: "Write the compile's Precono diagnostics as JSON " \
+                   "Lines (one Precono::Diagnostic per line) to FILE"
+      option :log_jsonl,
+             desc: "Turn the Precono log channels on and write their " \
+                   "Precono::LogEvent records as JSON Lines to FILE"
+      option :log_level,
+             desc: "Minimum Precono log level for --log-jsonl: trace, " \
+                   "debug, info, warn, error or fatal (default: info)"
 
       # rubocop:disable Metrics/PerceivedComplexity
       # rubocop:disable Metrics/AbcSize

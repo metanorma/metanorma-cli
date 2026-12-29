@@ -348,33 +348,63 @@ module Metanorma
         FileList.read(options[:file_list])
       end
 
-      def compile_document(filename, options)
+      def compile_document(filename, options, precono = nil)
         check_mko_exporter(options[:extensions])
         Metanorma::Cli.load_flavors
-        errors = Metanorma::Cli::Compiler.compile(filename, options)
+        errors = compile_document_errors(filename, options, precono)
         raise Errors::CompilationError, errors if errors.any?
+      end
+
+      def compile_document_errors(filename, options, precono)
+        if precono&.diagnostics?
+          compiler = Metanorma::Cli::Compiler.new(filename, options)
+          begin
+            compiler.compile
+          ensure
+            precono.add_diagnostics(compiler.diagnostics)
+          end
+        else
+          Metanorma::Cli::Compiler.compile(filename, options)
+        end
       end
 
       # Compile several documents, over the Ractor worker pool when
       # WorkerPool.use_pool? says the run is a pool run (more than one
-      # document and METANORMA_RACTOR_WORKERS enabled).
+      # document and METANORMA_RACTOR_WORKERS enabled). --diagnostics-jsonl
+      # and --log-jsonl collect across the whole run.
       def compile_documents(documents)
-        if WorkerPool.use_pool?(documents.size)
-          compile_documents_in_pool(documents)
-        else
-          documents.each { |document| compile_document(document, options.dup) }
+        precono = Metanorma::Cli::PreconoOutput.new(options)
+        precono.start
+        begin
+          compile_documents_with_precono(documents, precono)
+        ensure
+          precono.finish
         end
       end
 
-      def compile_documents_in_pool(documents)
+      def compile_documents_with_precono(documents, precono)
+        if WorkerPool.use_pool?(documents.size)
+          compile_documents_in_pool(documents, precono)
+        else
+          documents.each do |document|
+            compile_document(document, options.dup, precono)
+          end
+        end
+      end
+
+      def compile_documents_in_pool(documents, precono = nil)
         check_mko_exporter(options[:extensions])
         Metanorma::Cli.load_flavors
         FlavorSeal.seal!(options[:type])
-        jobs = documents.map do |document|
+        errors = WorkerPool.new(precono_output: precono)
+          .compile(pool_jobs(documents)).flat_map { |result| result[:errors] }
+        raise Errors::CompilationError, errors if errors.any?
+      end
+
+      def pool_jobs(documents)
+        documents.map do |document|
           { file: document, options: pool_compile_options }
         end
-        errors = WorkerPool.new.compile(jobs).flat_map { |result| result[:errors] }
-        raise Errors::CompilationError, errors if errors.any?
       end
 
       # metanorma's compile option is `novalid`; the CLI spells the switch

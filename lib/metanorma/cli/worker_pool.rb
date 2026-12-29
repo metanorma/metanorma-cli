@@ -3,6 +3,7 @@
 require "fractor"
 require "metanorma/cli/compiler"
 require "metanorma/cli/output"
+require "metanorma/cli/precono_output"
 require "metanorma/cli/progress"
 
 module Metanorma
@@ -73,11 +74,13 @@ module Metanorma
 
       # One document compile job: file path, shareable compile options, the
       # shared serialized PDF service port, and per-job side-channel ports
-      # (:events, :log) streamed to the supervisor's on_record callback.
+      # (:events, :log, and :precono when --log-jsonl is on) streamed to the
+      # supervisor's on_record callback.
       class CompileWork < Fractor::Work
-        def initialize(file:, options:, pdf_service: nil, ports: nil)
-          super({ file: file, options: options, pdf_service: pdf_service },
-                ports: ports)
+        def initialize(file:, options:, pdf_service: nil, ports: nil,
+                       precono: nil)
+          super({ file: file, options: options, pdf_service: pdf_service,
+                  precono: precono }, ports: ports)
         end
 
         def file
@@ -98,6 +101,29 @@ module Metanorma
 
         def log_port
           ports[:log]
+        end
+
+        # The side-channel port the worker's Precono log channels deliver
+        # their Precono::LogEvent records to (nil without --log-jsonl).
+        def precono_port
+          ports[:precono]
+        end
+
+        # The Precono options of the job ({ diagnostics:, level: }), or nil
+        # when neither --diagnostics-jsonl nor --log-jsonl is on.
+        def precono_options
+          input[:precono] || {}
+        end
+
+        # Minimum level for the worker's Precono log channels (--log-level).
+        def precono_level
+          precono_options[:level]
+        end
+
+        # Whether the worker sends back the compile's Precono diagnostics
+        # with its result (--diagnostics-jsonl).
+        def diagnostics?
+          precono_options[:diagnostics] == true
         end
       end
 
@@ -131,20 +157,45 @@ module Metanorma
         private
 
         def compile_document(work, events)
+          @diagnostics = nil
           log_port = work.log_port
           Metanorma::Context.current = Metanorma::Context.new(
             logger: log_port && Metanorma::Context::PortLogger.new(log_port),
             pdf_service: work.pdf_service,
             stage_reporter: stage_reporter(events, work.file),
           )
-          Metanorma::Cli::Compiler.compile(
-            work.file, mutable_options(work.options)
-          )
+          configure_precono_log(work)
+          compile_document_errors(work)
+        end
+
+        # --log-jsonl: the worker's Precono channels deliver their
+        # Precono::LogEvent records to the side-channel port the pool
+        # supervisor streams to the log file.
+        def configure_precono_log(work)
+          port = work.precono_port
+          return unless port
+
+          Metanorma::Cli::PreconoOutput.configure_log(port, work.precono_level)
+        end
+
+        def compile_document_errors(work)
+          options = mutable_options(work.options)
+          unless work.diagnostics?
+            return Metanorma::Cli::Compiler.compile(work.file, options)
+          end
+
+          compiler = Metanorma::Cli::Compiler.new(work.file, options)
+          begin
+            compiler.compile
+          ensure
+            @diagnostics = Array(compiler.diagnostics).map(&:to_h)
+          end
         end
 
         def work_result(work, errors)
-          Fractor::WorkResult.new(result: { file: work.file, errors: errors },
-                                  work: work)
+          payload = { file: work.file, errors: errors }
+          payload[:diagnostics] = Array(@diagnostics) if work.diagnostics?
+          Fractor::WorkResult.new(result: payload, work: work)
         end
 
         def stage_reporter(events, file)
@@ -171,11 +222,14 @@ module Metanorma
       end
 
       def initialize(workers: self.class.workers, progress: nil,
-                     io: Metanorma::Cli::Output.out, env: ENV)
+                     io: Metanorma::Cli::Output.out, env: ENV,
+                     precono_output: nil)
         @workers = workers
         @progress_mode = progress
         @io = io
         @env = env
+        @precono_output = precono_output
+        @result_diagnostics = {}
       end
 
       # @param jobs [Array<Hash>] each { file: String, options: Hash }
@@ -183,6 +237,7 @@ module Metanorma
       def compile(jobs)
         return [] if jobs.empty?
 
+        @result_diagnostics = {}
         files = jobs.map { |job| job[:file].to_s }
         progress = Progress.build(mode: @progress_mode, io: @io, env: @env)
         run_monitored(jobs, files, progress)
@@ -199,7 +254,24 @@ module Metanorma
           clean_run(run)
           finish_run(run, progress, jobs, files, results)
         end
-        ordered_results(files, results)
+        finalize_results(files, results)
+      end
+
+      def finalize_results(files, results)
+        ordered = ordered_results(files, results)
+        write_precono_diagnostics(ordered)
+        ordered
+      end
+
+      # --diagnostics-jsonl: hand the ordered per-document diagnostics to
+      # the Precono output.
+      def write_precono_diagnostics(ordered)
+        return unless precono_diagnostics?
+
+        ordered.each do |result|
+          @precono_output
+            .add_diagnostics(@result_diagnostics[result[:file]] || [])
+        end
       end
 
       def finish_run(run, progress, jobs, files, results)
@@ -239,9 +311,38 @@ module Metanorma
           CompileWork.new(file: file,
                           options: shareable_options(job[:options]),
                           pdf_service: pdf_requests,
-                          ports: { events: Fractor::Port.new,
-                                   log: Fractor::Port.new })
+                          ports: compile_work_ports,
+                          precono: precono_work_options)
         end
+      end
+
+      # The shareable Precono job options ({ diagnostics:, level: }), or nil
+      # when neither jsonl output is requested.
+      def precono_work_options
+        return nil unless precono_diagnostics? || precono_log?
+
+        Ractor.make_shareable({ diagnostics: precono_diagnostics?,
+                                level: precono_worker_level })
+      end
+
+      # The per-job side-channel ports: stage events and log records
+      # always, the Precono log-event port only with --log-jsonl.
+      def compile_work_ports
+        ports = { events: Fractor::Port.new, log: Fractor::Port.new }
+        ports[:precono] = Fractor::Port.new if precono_log?
+        ports
+      end
+
+      def precono_diagnostics?
+        @precono_output&.diagnostics? == true
+      end
+
+      def precono_log?
+        @precono_output&.log? == true
+      end
+
+      def precono_worker_level
+        precono_log? ? @precono_output.worker_log_level : nil
       end
 
       def run_pool(works, progress, logs)
@@ -273,6 +374,9 @@ module Metanorma
         items.each do |result|
           value = result.result
           results[value[:file]] = value[:errors]
+          if precono_diagnostics?
+            @result_diagnostics[value[:file]] = value[:diagnostics] || []
+          end
         end
       end
 
@@ -287,7 +391,14 @@ module Metanorma
         case name
         when :events then progress.record(record)
         when :log then record_log(work.input[:file], record, progress, logs)
+        when :precono then record_precono_log(record)
         end
+      end
+
+      # A Precono::LogEvent streamed from a worker's Precono log channels
+      # (--log-jsonl): append it to the log file.
+      def record_precono_log(record)
+        @precono_output&.add_log_event(record)
       end
 
       def record_log(file, record, progress, logs)
