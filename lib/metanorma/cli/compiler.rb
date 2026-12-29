@@ -28,6 +28,11 @@ module Metanorma
         end
       end
 
+      # The last compile's findings as Precono::Diagnostic records
+      # (Metanorma::Compile#diagnostics). Available after #compile, also
+      # when the compile aborted on the build gate.
+      attr_reader :diagnostics
+
       # @return [Array<String>]
       def compile
         compile_file
@@ -38,6 +43,19 @@ module Metanorma
         new(file, options).compile
       end
 
+      # Compile and return the compiler errors together with the compile's
+      # Precono diagnostics (Metanorma::Compile#diagnostics).
+      # @return [Array(Array<String>, Array<Precono::Diagnostic>)]
+      def self.compile_with_diagnostics(file, options)
+        compiler = new(file, options)
+        errors = compiler.compile
+        [errors, compiler.diagnostics]
+      end
+
+      # CLI switches that drive the CLI's own output (--diagnostics-jsonl,
+      # --log-jsonl, --log-level) and are not metanorma compile options.
+      CLI_ONLY_OPTIONS = %i[diagnostics_jsonl log_jsonl log_level].freeze
+
       private
 
       attr_reader :file, :options, :extract, :extensions
@@ -45,8 +63,22 @@ module Metanorma
       # @return [Array<String>]
       def compile_file
         c = Compile.new
-        c.compile(file, serialize_options)
+        begin
+          c.compile(file, serialize_options)
+        ensure
+          @diagnostics = compiler_diagnostics(c)
+        end
         c.errors
+      end
+
+      # The compile's Precono diagnostics; a compile whose build gate
+      # aborts still has them (Metanorma::Compile#diagnostics).
+      def compiler_diagnostics(compiler)
+        return [] unless compiler.respond_to?(:diagnostics)
+
+        Array(compiler.diagnostics)
+      rescue StandardError
+        []
       end
 
       # metanorma's compile option is `novalid`; the CLI spells the switch
@@ -87,7 +119,10 @@ module Metanorma
       def serialize(options)
         Hash.new.tap do |hash|
           options.each do |key, value|
-            hash[key.to_sym] = value unless value.nil?
+            sym = key.to_sym
+            next if CLI_ONLY_OPTIONS.include?(sym)
+
+            hash[sym] = value unless value.nil?
           end
         end
       end

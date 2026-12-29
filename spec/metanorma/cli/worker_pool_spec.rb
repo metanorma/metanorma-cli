@@ -100,6 +100,23 @@ RSpec.describe Metanorma::Cli::WorkerPool do
       expect(work.events_port).to be_nil
       expect(work.log_port).to be_nil
     end
+
+    it "exposes the Precono options" do
+      work = described_class.new(file: "a.adoc", options: {},
+                                 ports: { precono: :precono_port },
+                                 precono: { level: "debug",
+                                            diagnostics: true })
+      expect(work.precono_port).to eq(:precono_port)
+      expect(work.precono_level).to eq("debug")
+      expect(work.diagnostics?).to be(true)
+    end
+
+    it "defaults the Precono options off" do
+      work = described_class.new(file: "a.adoc", options: {})
+      expect(work.precono_port).to be_nil
+      expect(work.precono_level).to be_nil
+      expect(work.diagnostics?).to be(false)
+    end
   end
 
   describe "#compile" do
