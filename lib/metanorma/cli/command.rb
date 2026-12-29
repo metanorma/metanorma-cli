@@ -12,7 +12,7 @@ require "metanorma/cli/commands/diff"
 require "metanorma/cli/commands/changes"
 require "metanorma/cli/commands/amendments"
 require "metanorma/release/cli"
-require "nokogiri"
+require "moxml"
 require "metanorma/cli/converter"
 require "metanorma/cli/rfc_converter"
 require "metanorma/cli/sts_converter"
@@ -368,7 +368,7 @@ module Metanorma
       end
 
       def detect_input_format(inputfile)
-        root = Nokogiri::XML(File.read(inputfile)).root
+        root = Moxml.parse(File.read(inputfile), strict: false).root
         format = INPUT_FORMATS_BY_ROOT[root&.name]
         return format if format
 
