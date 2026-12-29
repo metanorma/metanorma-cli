@@ -84,5 +84,23 @@ RSpec.describe Metanorma::Cli::Command, "#compile" do
       expect(File.exist?(document.sub(/\.adoc\z/, ".html"))).to be(true)
     end
   end
+
+  # The worker Ractors compile a flavor whose namespace autoloads lazily
+  # (Metanorma::Gb::CitationStyle, reached by the GB presentation
+  # stage): the autoload must be resolved in the main Ractor before the
+  # pool spawns, or the worker raises Ractor::IsolationError on Ruby 4.1
+  # (metanorma#2083).
+  it "seals the compiled flavor's autoloads before the pool spawns" do
+    unless Metanorma::Compile.const_defined?(:RactorSeal, false)
+      skip "the Ractor metanorma stack is not in this bundle"
+    end
+
+    documents = [write_document("seal-first.adoc", "文件列表甲"),
+                 write_document("seal-second.adoc", "文件列表乙")]
+    output, err, status = compile_list(write_list(*documents))
+
+    expect(status.success?).to be(true), output + err
+    expect(output + err).not_to include("Ractor::IsolationError")
+  end
 end
 # rubocop:enable RSpec/ExampleLength, RSpec/MultipleExpectations

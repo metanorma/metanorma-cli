@@ -1,3 +1,5 @@
+require "metanorma/cli/flavor_seal"
+
 module Metanorma
   module Cli
     class Command < ThorWithConfig
@@ -367,7 +369,7 @@ module Metanorma
       def compile_documents_in_pool(documents)
         check_mko_exporter(options[:extensions])
         Metanorma::Cli.load_flavors
-        Metanorma::Compile::RactorSeal.seal!
+        FlavorSeal.seal!(options[:type])
         jobs = documents.map do |document|
           { file: document, options: pool_compile_options }
         end

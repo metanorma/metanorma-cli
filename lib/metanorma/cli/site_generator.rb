@@ -7,6 +7,7 @@ require "fileutils"
 # before use (the standalone relaton-cli gem loaded everything at boot,
 # which this used to rely on).
 require "relaton/cli"
+require "metanorma/cli/flavor_seal"
 
 module Metanorma
   module Cli
@@ -301,12 +302,23 @@ module Metanorma
         return [] if jobs.empty?
 
         Metanorma::Cli.load_flavors
-        Metanorma::Compile::RactorSeal.seal!
+        FlavorSeal.seal!(job_flavors(jobs))
         results = WorkerPool.new.compile(jobs)
         results.each do |result|
           copy_local_images!(result[:file], outdirs.fetch(result[:file]))
         end
         results.map { |result| result[:errors] }
+      end
+
+      # The flavors a site compile's pooled jobs name outright: the site
+      # compile options carry no flavor (`site generate` has no `-t`
+      # type; each document declares its own), so this is normally empty
+      # and FlavorSeal seals every registered flavor.
+      def job_flavors(jobs)
+        jobs.filter_map do |job|
+          options = job[:options] || {}
+          options[:type] || options["type"]
+        end
       end
 
       # Given a path, return the full path if it is not nil.
