@@ -47,7 +47,9 @@ module Metanorma
                      end
 
         @compile_options = compile_options
-        # Change-aware collection builds (metanorma-cli#495).
+        # Change-aware builds (metanorma-cli#495, #605): collections and
+        # loose documents whose sources did not change since REF keep their
+        # existing output.
         @changed_since = options[:changed_since]
 
         # Resolve the output formats to generate: CLI `--extensions` (a
@@ -229,11 +231,48 @@ module Metanorma
           return nil
         end
 
-        UI.info("Compiling #{file_path} ...")
         outdir = ensure_site_asset_output_sub_directory!(file_path)
+        return nil if reuse_unchanged_document?(file_path, outdir)
+
+        UI.info("Compiling #{file_path} ...")
         @compile_outdirs[file_path.to_s] = outdir
         Compile::Job.new(file: file_path,
                          options: compile_file_options(file_path, outdir))
+      end
+
+      # Change-aware site builds (metanorma-cli#605): an unchanged loose
+      # document keeps the output it already has in the site output
+      # directory and is not compiled again. A document whose output is
+      # missing is compiled anyway, so the site index never links an absent
+      # document. Source changes follow the collection renderer's git
+      # semantics (Metanorma::Collection::ChangeSet): the document, its
+      # includes and its update-records registers all count.
+      def reuse_unchanged_document?(file_path, outdir)
+        cs = change_set
+        return false unless cs
+        return false if cs.changed?(file_path.to_s)
+        return false unless document_output_exists?(file_path, outdir)
+
+        UI.info("#{file_path} unchanged since #{@changed_since}, " \
+                "keeping its output")
+        true
+      end
+
+      def document_output_exists?(file_path, outdir)
+        outdir.join(file_path.sub_ext(".html").basename).file?
+      end
+
+      def change_set
+        return @change_set if defined?(@change_set)
+
+        @change_set = build_change_set
+      end
+
+      def build_change_set
+        return unless @changed_since
+
+        Cli::Collection.validate_changed_since!(@changed_since)
+        ::Metanorma::Collection::ChangeSet.for(@changed_since, source_path)
       end
 
       def run_compile(jobs)
