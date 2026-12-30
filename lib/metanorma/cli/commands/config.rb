@@ -1,15 +1,11 @@
+require "fileutils"
 require "pathname"
-require "metanorma-utils"
-
-# require "metanorma/cli/stringify_all_keys"
+require "yaml"
 
 module Metanorma
   module Cli
     module Commands
       class Config < Thor
-        Hash.include Metanorma::Utils::Hash
-        Array.include Metanorma::Utils::Array
-
         class_option :global, aliases: "-g", type: :boolean, default: false,
                               desc: "Use global config"
 
@@ -48,36 +44,10 @@ module Metanorma
 
         def self.exit_on_failure?() true end
 
-        # priority:
-        # IDEAL:
-        # thor defaults -> global conf -> local conf
-        #   -> env vars -> passed arguments
-        #
-        # ACTUAL:
-        # all arguments -> global conf -> local conf
-        #
-        # - thor doesn't provide to differentiate default values against passed
-        #   args
-        # - thor doesn't allow to get all args available for current command
-        def self.load_configs(options, configs = [
-          Metanorma::Cli.global_config_path, Metanorma::Cli.local_config_path
-        ])
-          result = options.dup
-          configs.each do |config_path|
-            next unless File.exist?(config_path)
-
-            config_values = ::YAML::load_file(config_path)
-              .symbolize_all_keys[:cli] || {}
-            result.merge!(config_values)
-          end
-
-          result
-        end
-
         private
 
         def save_config(config, path)
-          shash = config.stringify_all_keys
+          shash = Keys.stringify(config)
           File.write(path, shash.to_yaml, encoding: "utf-8")
         end
 
@@ -99,7 +69,7 @@ module Metanorma
 
           save_default_config(config_path)
 
-          [::YAML::load_file(config_path).symbolize_all_keys || {},
+          [Keys.symbolize(::YAML::load_file(config_path) || {}),
            config_path]
         end
 

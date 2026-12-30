@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "pathname"
-require "metanorma/cli/site_generator"
 require "metanorma/cli/thor_with_config"
 
 module Metanorma
@@ -24,22 +23,10 @@ module Metanorma
 
         option :output_filename_template,
                default: nil,
-               desc: "Liquid template to generate output filenames" \
-                     " (using Relaton model)"
+               desc: "Liquid template to generate output filenames " \
+                     "(using Relaton model)"
 
-        option :agree_to_terms,
-               type: :boolean,
-               desc: "Agree / Disagree with all third-party licensing" \
-                     " terms presented (WARNING: do know what you are" \
-                     " agreeing with!)"
-        option :install_fonts,
-               type: :boolean,
-               default: true,
-               desc: "Install required fonts"
-
-        option :continue_without_fonts,
-               type: :boolean,
-               desc: "Continue processing even when fonts are missing"
+        OptionGroups.apply(self, OptionGroups::SHARED_COMPILE_FLAGS)
 
         option :stylesheet,
                aliases: "-s",
@@ -52,16 +39,6 @@ module Metanorma
                desc: "Liquid template directory " \
                      "(relative to the current working directory) " \
                      "to render site design"
-
-        option :strict,
-               aliases: "-S",
-               type: :boolean,
-               desc: "Strict compilation: abort if there are any errors"
-
-        option :no_valid,
-               type: :boolean,
-               default: false,
-               desc: "Skip document validation"
 
         option :changed_since,
                type: :string,
@@ -101,17 +78,9 @@ module Metanorma
         def generate(manifest_path = nil)
           my_options = options.dup # because options is not modifiable
           Cli::Collection.validate_changed_since!(my_options[:changed_since])
-
           base_path = calculate_base_path!(my_options, manifest_path).realpath
-
           calculate_full_paths!(my_options)
-
-          Cli::SiteGenerator.generate!(
-            base_path,
-            my_options,
-            filter_compile_options(my_options),
-          )
-          UI.say("Site has been generated at #{options[:output_dir]}")
+          generate_site(base_path, my_options)
         rescue Cli::Collection::UnsupportedChangedSinceError => e
           UI.say(e.message)
         rescue Cli::Errors::InvalidManifestFileError
@@ -119,6 +88,13 @@ module Metanorma
         end
 
         private
+
+        def generate_site(base_path, my_options)
+          Cli::SiteGenerator.generate!(
+            base_path, my_options, filter_compile_options(my_options)
+          )
+          UI.say("Site has been generated at #{options[:output_dir]}")
+        end
 
         # Make relative paths absolute.
         def calculate_full_paths!(my_options)
@@ -135,25 +111,22 @@ module Metanorma
         # Calculate the base path for the site generation.
         def calculate_base_path!(my_options, manifest_path = nil)
           config_file = options[:config]
-          if manifest_path.nil?
-            if config_file.nil?
-              # If no config file is given, use the current working directory
-              # as the base path.
-              Pathname.pwd
-            else
-              # If a config file is given, use it as the config file
-              # and use its directory as the base path.
-              Pathname.new(config_file).dirname
-            end
-          elsif File.file?(manifest_path) && config_file.nil?
-            # If a file is given, use it as the config file
-            # and use its directory as the base path.
-            my_options["config"] = manifest_path
-            Pathname.new(manifest_path).dirname
-          else
-            # If directory is given, use it as the base path.
-            Pathname.new(manifest_path)
+          return manifest_base_path(my_options, manifest_path) if manifest_path
+
+          config_file.nil? ? Pathname.pwd : Pathname.new(config_file).dirname
+        end
+
+        def manifest_base_path(my_options, manifest_path)
+          unless explicit_config_file?(manifest_path)
+            return Pathname.new(manifest_path)
           end
+
+          my_options["config"] = manifest_path
+          Pathname.new(manifest_path).dirname
+        end
+
+        def explicit_config_file?(manifest_path)
+          File.file?(manifest_path) && options[:config].nil?
         end
       end
     end

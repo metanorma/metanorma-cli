@@ -3,11 +3,7 @@
 require "yaml"
 require "pathname"
 require "fileutils"
-# Relaton::Cli lazy-loads in the consolidated relaton gem; require its home
-# before use (the standalone relaton-cli gem loaded everything at boot,
-# which this used to rely on).
-require "relaton/cli"
-require "metanorma/cli/flavor_seal"
+require "metanorma/site_manifest"
 
 module Metanorma
   module Cli
@@ -17,7 +13,7 @@ module Metanorma
       DEFAULT_SITE_INDEX = "index.html"
       DEFAULT_CONFIG_FILE = "metanorma.yml"
 
-      # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
+      # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength
       def initialize(source_path, options = {}, compile_options = {})
         @collection_queue = []
         @source_path = find_realpath(source_path)
@@ -62,7 +58,6 @@ module Metanorma
         @extensions = resolve_extensions
         @compile_options.delete(:extensions)
       end
-      # rubocop:enable Metrics/AbcSize, Metrics/MethodLength
 
       def self.generate!(source, options = {}, compile_options = {})
         new(source, options, compile_options).generate!
@@ -111,8 +106,9 @@ module Metanorma
       end
 
       def schemas_all_path
-        File.join(File.dirname(manifest_file.to_s),
-                  File.basename(manifest_file.to_s).gsub("metanorma", "schemas"))
+        manifest_path = manifest_file.to_s
+        File.join(File.dirname(manifest_path),
+                  File.basename(manifest_path).gsub("metanorma", "schemas"))
       end
 
       def build_site_index(site_directory)
@@ -162,17 +158,17 @@ module Metanorma
       #  end
       #  # => [#<Pathname:source/1.adoc>, #<Pathname:source/2.adoc>]
       #
-      def select_source_files
+      def select_source_files(&block)
         files = source_from_manifest
+        files = default_source_files(block) if files.empty?
+        unique_source_files(files)
+      end
 
-        if files.empty?
-          files = if block_given?
-                    yield(source_path)
-                  else
-                    source_path.glob("**/*.adoc")
-                  end
-        end
+      def default_source_files(block)
+        block ? block.call(source_path) : source_path.glob("**/*.adoc")
+      end
 
+      def unique_source_files(files)
         result = files.flatten
         result.uniq!
         result.reject!(&:directory?)
@@ -188,50 +184,65 @@ module Metanorma
       #
       # @output: documents.xml in site_path
       #
+      # Individual document files are concatenated first; target_path must be
+      # relative to PWD, since RelatonFile.concatenate resolves relative
+      # paths against it.
+      #
       # @param relaton_collection_index_filename [String] the name of the
       # collection index file (usually documents.xml), but can be changed
       # through the :collection_name option
       def build_collection_file!(relaton_collection_index_filename)
         collection_path = site_path.join(relaton_collection_index_filename)
         UI.info("Building collection file: #{collection_path} ...")
-
-        # First concatenate individual document files
-        # But be sure to provide a *relative* path of _site,
-        # that is relative to the manifest file itself?  or relative to PWD!
-        #
-        # It has to be relative to PWD, otherwise the resolved relative paths
-        # will simply not be valid.
-        #
-        # If paths are desired to be relative from the manifest file, then
-        # `RelatonFile.concatenate` needs to accept a base path option, so
-        # `concatenate` can calculate the correct full path to use.
-        #
         target_path = asset_directory.parent.relative_path_from(Pathname.pwd)
-
+        relaton_cli!
         Relaton::Cli::RelatonFile.concatenate(
-          target_path.to_s,
-          relaton_collection_index_filename,
+          target_path.to_s, relaton_collection_index_filename,
           title: manifest[:collection_name],
-          organization: manifest[:collection_organization],
+          organization: manifest[:collection_organization]
         )
       end
 
-      # @dependency: file in file_path, from #select_source_files
-      # @output: file in asset_folder
-      def compile_file!(file_path)
+      # Compile the loose documents of the site through the compile
+      # pipeline (Compile::Runner). Collection files are queued for the
+      # collection renderer instead. Raises FatalCompilationError when any
+      # document failed to compile.
+      #
+      # @dependency: files in source_path, from #select_source_files
+      # @output: files in asset_folder
+      def compile_files!(files)
+        jobs = compile_jobs(files)
+        results = run_compile(jobs)
+        results.each { |result| copy_images_for(result.file) }
+        errors = results.flat_map(&:errors)
+        raise Errors::FatalCompilationError, errors unless errors.empty?
+      end
+
+      def compile_jobs(files)
+        @compile_outdirs = {}
+        files.filter_map { |file_path| compile_job(file_path) }
+      end
+
+      def compile_job(file_path)
         if collection_file?(file_path)
           @collection_queue << file_path
-          return
+          return nil
         end
 
         UI.info("Compiling #{file_path} ...")
-
         outdir = ensure_site_asset_output_sub_directory!(file_path)
-        result = Metanorma::Cli::Compiler.compile(
-          file_path.to_s, compile_file_options(file_path, outdir),
-        )
-        copy_local_images!(file_path, outdir)
-        result
+        @compile_outdirs[file_path.to_s] = outdir
+        Compile::Job.new(file: file_path,
+                         options: compile_file_options(file_path, outdir))
+      end
+
+      def run_compile(jobs)
+        return [] if jobs.empty?
+
+        Metanorma::Cli.load_flavors
+        FlavorSeal.seal!(job_flavors(jobs)) if
+          Compile::PoolExecutor.applicable?(jobs.size)
+        Compile::Runner.new.run(jobs)
       end
 
       # Incorporate output_filename_template so the output file can be
@@ -245,6 +256,12 @@ module Metanorma
           baseassetpath: Pathname.new(file_path.to_s).dirname.to_s,
           **extensions_option,
         )
+      end
+
+      def copy_images_for(file)
+        outdir = @compile_outdirs[file.to_s] or return
+
+        copy_local_images!(file, outdir)
       end
 
       # A compiled page that references images by relative path (documents
@@ -270,55 +287,19 @@ module Metanorma
         FileUtils.cp(source, target)
       end
 
-      # @dependency: files in source_path, from #select_source_files
-      # @output: files in asset_folder
-      def compile_files!(files)
-        fatals = if WorkerPool.use_pool?(files.size)
-                   compile_files_in_pool!(files)
-                 else
-                   files.map { |file| compile_file!(file) }
-                 end
-        fatals.flatten!
-        fatals.compact!
-
-        raise Errors::FatalCompilationError, fatals unless fatals.empty?
-      end
-
-      def compile_files_in_pool!(files)
-        jobs = []
-        outdirs = {}
-        files.each do |file_path|
-          if collection_file?(file_path)
-            @collection_queue << file_path
-            next
-          end
-
-          UI.info("Compiling #{file_path} ...")
-          outdir = ensure_site_asset_output_sub_directory!(file_path)
-          outdirs[file_path.to_s] = outdir
-          jobs << { file: file_path.to_s,
-                    options: compile_file_options(file_path, outdir) }
-        end
-        return [] if jobs.empty?
-
-        Metanorma::Cli.load_flavors
-        FlavorSeal.seal!(job_flavors(jobs))
-        results = WorkerPool.new.compile(jobs)
-        results.each do |result|
-          copy_local_images!(result[:file], outdirs.fetch(result[:file]))
-        end
-        results.map { |result| result[:errors] }
-      end
-
       # The flavors a site compile's pooled jobs name outright: the site
       # compile options carry no flavor (`site generate` has no `-t`
       # type; each document declares its own), so this is normally empty
       # and FlavorSeal seals every registered flavor.
       def job_flavors(jobs)
-        jobs.filter_map do |job|
-          options = job[:options] || {}
-          options[:type] || options["type"]
-        end
+        jobs.filter_map { |job| job.options[:type] || job.options["type"] }
+      end
+
+      # Relaton::Cli lazy-loads in the consolidated relaton gem; require its
+      # home before use (the standalone relaton-cli gem loaded everything at
+      # boot, which this used to rely on).
+      def relaton_cli!
+        require "relaton/cli"
       end
 
       # Given a path, return the full path if it is not nil.
@@ -341,6 +322,7 @@ module Metanorma
       def convert_to_html_page!(relaton_index_filename, page_name)
         UI.info("Generating html site in #{site_path} ...")
 
+        relaton_cli!
         Relaton::Cli::XMLConvertor.to_html(
           relaton_index_filename,
           full_path_for(stylesheet),
@@ -372,14 +354,16 @@ module Metanorma
         end
       end
 
+      # rubocop:disable-next Metrics/MethodLength
       def manifest_config(manifest_model)
         mn = manifest_model&.metanorma
+        collection = mn.collection
         {
-          files: mn&.source&.files || [],
+          files: Array(mn&.source&.files),
           template: mn&.template,
-          extensions: mn&.extensions || [],
-          collection_name: mn.collection.name,
-          collection_organization: mn.collection.organization,
+          extensions: Array(mn&.extensions),
+          collection_name: collection.name,
+          collection_organization: collection.organization,
         }
       rescue NoMethodError
         raise Errors::InvalidManifestFileError.new("Invalid manifest file")
@@ -389,12 +373,14 @@ module Metanorma
       # the CLI `--extensions` flag (highest precedence) then the manifest
       # `extensions:` list.  Empty array means "all formats" (no filtering).
       def resolve_extensions
+        cli = cli_extensions
+        cli.empty? ? (manifest[:extensions] || []) : cli
+      end
+
+      def cli_extensions
         cli = @compile_options[:extensions]
         cli = cli.split(",") if cli.is_a?(String)
-        cli = (cli || []).map(&:strip).reject(&:empty?)
-        return cli unless cli.empty?
-
-        manifest[:extensions] || []
+        Array(cli).map(&:strip).reject(&:empty?)
       end
 
       # Restrict output formats when extensions were requested (CLI or
@@ -407,18 +393,16 @@ module Metanorma
       end
 
       def source_from_manifest
-        @source_from_manifest ||= begin
-          result = manifest[:files].map do |source_file|
-            file_path = source_path.join(source_file)
-            if file_path.to_s.include?("*")
-              source_path.glob(source_file)
-            else
-              file_path
-            end
-          end
-          result.flatten!
-          result
-        end
+        @source_from_manifest ||= manifest[:files].map do |source_file|
+          manifest_source(source_file)
+        end.flatten
+      end
+
+      def manifest_source(source_file)
+        file_path = source_path.join(source_file)
+        return source_path.glob(source_file) if file_path.to_s.include?("*")
+
+        file_path
       end
 
       # Use 'realpath' throughout to ensure consistency with file paths,
@@ -480,22 +464,23 @@ module Metanorma
       #
       # TODO: parallelize the compilation of collection files?
       #
+      #
+      # Override each collection file's own `format:` when extensions were
+      # requested (CLI or manifest); passed-in options win over the
+      # file-extracted ones in Cli::Collection.
       def compile_collections!
-        @collection_queue.compact.each do |file|
-          render_options = {
-            compile: @compile_options,
-            output_dir: asset_directory,
-            site_generate: true,
-          }
+        @collection_queue.compact.each { |file| render_collection(file) }
+      end
 
-          # Override each collection file's own `format:` when extensions were
-          # requested (CLI or manifest); passed-in options win over the
-          # file-extracted ones in Cli::Collection.
-          render_options[:format] = @extensions unless @extensions.empty?
-          render_options[:changed_since] = @changed_since if @changed_since
-
-          Cli::Collection.render(file.to_s, render_options)
-        end
+      def render_collection(file)
+        render_options = {
+          compile: @compile_options,
+          output_dir: asset_directory,
+          site_generate: true,
+        }
+        render_options[:format] = @extensions unless @extensions.empty?
+        render_options[:changed_since] = @changed_since if @changed_since
+        Cli::Collection.render(file.to_s, render_options)
       end
     end
   end

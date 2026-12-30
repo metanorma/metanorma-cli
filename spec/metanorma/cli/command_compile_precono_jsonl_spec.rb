@@ -93,7 +93,8 @@ RSpec.describe Metanorma::Cli::Command, "#compile" do
       log = File.join(work_dir, "log.jsonl")
       output, err, status = compile_doc(
         "--file-list", list, "--diagnostics-jsonl", diag, "--log-jsonl", log,
-        env: { "METANORMA_RACTOR_WORKERS" => "2" }
+        env: { "METANORMA_RACTOR_WORKERS" => "2",
+               "METANORMA_PROGRESS" => "plain" }
       )
       expect(status.success?).to be(true), output + err
 
@@ -110,8 +111,12 @@ RSpec.describe Metanorma::Cli::Command, "#compile" do
       events.each do |record|
         expect(Precono.validate("log_event", record)).to be_empty
       end
-      sources = events.map { |record| record["attributes"]["metanorma.source"] }
+      sources = events.filter_map do |record|
+        record.dig("attributes", "metanorma.source")
+      end
       expect(sources.uniq).to contain_exactly("first.adoc", "second.adoc")
+      channels = events.map { |record| record["channel"] }.uniq
+      expect(channels).to include("metanorma.compile", "metanorma_cli.progress")
     end
   end
 end

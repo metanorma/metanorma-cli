@@ -1,10 +1,11 @@
 require "yaml"
 require "date"
-require "moxml"
 
 module Metanorma
   module Cli
     class Collection
+      XML_OPTION_KEYS = %w[coverpage format output_folder].freeze
+
       attr_reader :file, :options
 
       def initialize(file, options)
@@ -153,26 +154,32 @@ module Metanorma
       end
 
       def extract_options_from_file
-        yaml_file = if /\.ya?ml$/.match?(file.to_s)
-                      YAML.safe_load_file(file.to_s, permitted_classes: [Date],
-                                                     aliases: true)
-                    elsif /\.xml$/.match?(file.to_s)
-                      xml_extract_options_from_file
-                    end
-
+        yaml_file = options_file_content
         old = @options.dup
         # `--help` and invocation without a parsable options file reach
         # this with yaml_file nil; the option keys are simply absent then.
-        options_from_file = yaml_file&.slice("coverpage", "format", "output_folder") || {}
+        options_from_file = yaml_file&.slice("coverpage", "format",
+                                             "output_folder") || {}
         @options = Cli.with_indifferent_access(options_from_file)
         @options.merge!(old)
       end
 
+      def options_file_content
+        if /\.ya?ml$/.match?(file.to_s)
+          YAML.safe_load_file(file.to_s, permitted_classes: [Date],
+                                         aliases: true)
+        elsif /\.xml$/.match?(file.to_s)
+          xml_extract_options_from_file
+        end
+      end
+
       def xml_extract_options_from_file
-        xml = Moxml.parse(File.read(file.to_s, encoding: "UTF-8"), strict: false)
-        { "coverpage" => xml.at("//coverpage")&.text&.strip,
-          "format" => xml.at("//format")&.text&.strip,
-          "output_folder" => xml.at("//output_folder")&.text&.strip }.compact
+        require "moxml"
+        content = File.read(file.to_s, encoding: "UTF-8")
+        xml = Moxml.parse(content, strict: false)
+        XML_OPTION_KEYS.to_h do |key|
+          [key, xml.at("//#{key}")&.text&.strip]
+        end.compact
       end
     end
   end
