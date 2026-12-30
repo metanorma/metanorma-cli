@@ -1,4 +1,9 @@
+# rubocop:disable RSpec/ContextWording, RSpec/ExampleLength
+# rubocop:disable RSpec/MultipleExpectations
+# rubocop:disable RSpec/MultipleMemoizedHelpers, RSpec/NestedGroups
 require "spec_helper"
+require "open3"
+require "tmpdir"
 
 RSpec.describe Metanorma::Cli::SiteGenerator do
   describe ".generate!" do
@@ -392,10 +397,10 @@ RSpec.describe Metanorma::Cli::SiteGenerator do
       end
 
       it "passes --changed-since to each collection render" do
-        generate_site(changed_since: "ed10")
+        generate_site(changed_since: "HEAD")
         expect(Metanorma::Cli::Collection).to have_received(:render).with(
           source_path.join("collection_with_options.yml").to_s,
-          hash_including(changed_since: "ed10"),
+          hash_including(changed_since: "HEAD"),
         ).at_least(:once)
       end
 
@@ -415,6 +420,172 @@ RSpec.describe Metanorma::Cli::SiteGenerator do
         expect(Metanorma::Cli::Compiler).not_to have_received(:compile).with(
           kind_of(String), hash_including(:extensions)
         )
+      end
+    end
+
+    context "with --changed-since" do
+      let(:root) { Pathname.new(Dir.mktmpdir("site-changed-since-")).realpath }
+      let(:repo_dir) { root.join("repo") }
+      let(:output_dir) { root.join("output") }
+
+      def write(path, content)
+        file = repo_dir.join(path)
+        file.dirname.mkpath
+        File.write(file, content)
+        file
+      end
+
+      def git(*args)
+        _, err, status = Open3.capture3(
+          "git", "-C", repo_dir.to_s,
+          "-c", "user.name=Spec", "-c", "user.email=spec@example.com",
+          "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args
+        )
+        raise err unless status.success?
+      end
+
+      def stub_compile_writing_output
+        allow(Metanorma::Cli::Compiler).to receive(:compile) do |file, opts|
+          html = Pathname.new(opts[:output_dir])
+            .join("#{File.basename(file, '.adoc')}.html")
+          File.write(html, "compiled #{File.basename(file)}")
+          []
+        end
+      end
+
+      def output_html(name)
+        file = output_dir.join("documents", "#{name}.html")
+        file.dirname.mkpath
+        File.write(file, "existing #{name}")
+        file
+      end
+
+      before do
+        repo_dir.mkpath
+        git("init", "-q")
+        write("doc-one.adoc",
+              "= One\n:update-records: updates.yaml\n\nBody one.\n")
+        write("updates.yaml", "one: []\n")
+        write("doc-two.adoc", "= Two\n\ninclude::chrome.yaml[]\n")
+        write("chrome.yaml", "title: Two\n")
+        git("add", "doc-one.adoc", "doc-two.adoc", "updates.yaml",
+            "chrome.yaml")
+        git("commit", "-q", "-m", "base")
+        git("tag", "base")
+      end
+
+      after { FileUtils.rm_rf(root) }
+
+      it "skips unchanged documents and recompiles changed ones" do
+        output_html("doc-one")
+        output_html("doc-two")
+        write("doc-one.adoc",
+              "= One\n:update-records: updates.yaml\n\nChanged body.\n")
+        stub_compile_writing_output
+
+        described_class.generate!(repo_dir,
+                                  { output_dir: output_dir,
+                                    changed_since: "base" })
+
+        expect(Metanorma::Cli::Compiler).to have_received(:compile)
+          .with(repo_dir.join("doc-one.adoc").to_s, anything)
+        expect(Metanorma::Cli::Compiler).not_to have_received(:compile)
+          .with(repo_dir.join("doc-two.adoc").to_s, anything)
+        expect(output_dir.join("documents", "doc-one.html").read)
+          .to eq("compiled doc-one.adoc")
+        expect(output_dir.join("documents", "doc-two.html").read)
+          .to eq("existing doc-two")
+      end
+
+      it "compiles an unchanged document when its output is missing" do
+        output_html("doc-two")
+        stub_compile_writing_output
+
+        described_class.generate!(repo_dir,
+                                  { output_dir: output_dir,
+                                    changed_since: "base" })
+
+        expect(Metanorma::Cli::Compiler).to have_received(:compile)
+          .with(repo_dir.join("doc-one.adoc").to_s, anything)
+        expect(Metanorma::Cli::Compiler).not_to have_received(:compile)
+          .with(repo_dir.join("doc-two.adoc").to_s, anything)
+        expect(output_dir.join("documents", "doc-two.html").read)
+          .to eq("existing doc-two")
+      end
+
+      it "recompiles a document when an included YAML input changes" do
+        output_html("doc-one")
+        output_html("doc-two")
+        write("chrome.yaml", "title: Changed\n")
+        stub_compile_writing_output
+
+        described_class.generate!(repo_dir,
+                                  { output_dir: output_dir,
+                                    changed_since: "base" })
+
+        expect(Metanorma::Cli::Compiler).to have_received(:compile)
+          .with(repo_dir.join("doc-two.adoc").to_s, anything)
+        expect(Metanorma::Cli::Compiler).not_to have_received(:compile)
+          .with(repo_dir.join("doc-one.adoc").to_s, anything)
+      end
+
+      it "recompiles a document when its update-records register changes" do
+        output_html("doc-one")
+        output_html("doc-two")
+        write("updates.yaml", "one: [{sequence: 1}]\n")
+        stub_compile_writing_output
+
+        described_class.generate!(repo_dir,
+                                  { output_dir: output_dir,
+                                    changed_since: "base" })
+
+        expect(Metanorma::Cli::Compiler).to have_received(:compile)
+          .with(repo_dir.join("doc-one.adoc").to_s, anything)
+        expect(Metanorma::Cli::Compiler).not_to have_received(:compile)
+          .with(repo_dir.join("doc-two.adoc").to_s, anything)
+      end
+
+      it "compiles every document when changed_since is absent" do
+        output_html("doc-one")
+        output_html("doc-two")
+        stub_compile_writing_output
+
+        described_class.generate!(repo_dir, { output_dir: output_dir })
+
+        expect(Metanorma::Cli::Compiler).to have_received(:compile)
+          .with(repo_dir.join("doc-one.adoc").to_s, anything)
+        expect(Metanorma::Cli::Compiler).to have_received(:compile)
+          .with(repo_dir.join("doc-two.adoc").to_s, anything)
+      end
+
+      it "raises the collection validation error for an unknown ref" do
+        expect do
+          described_class.generate!(repo_dir,
+                                    { output_dir: output_dir,
+                                      changed_since: "no-such-ref" })
+        end.to raise_error(ArgumentError, /unknown git ref no-such-ref/)
+        expect(Metanorma::Cli::Compiler).not_to have_received(:compile)
+      end
+
+      context "when the metanorma gem predates changed_since" do
+        before do
+          old_parse = Class.new { def self.parse(file) = file }.method(:parse)
+          allow(Metanorma::Collection).to receive(:method).and_call_original
+          allow(Metanorma::Collection).to receive(:method).with(:parse)
+            .and_return(old_parse)
+        end
+
+        it "raises the collection validation error" do
+          expect do
+            described_class.generate!(repo_dir,
+                                      { output_dir: output_dir,
+                                        changed_since: "base" })
+          end.to raise_error(
+            Metanorma::Cli::Collection::UnsupportedChangedSinceError,
+            /--changed-since needs a metanorma gem/,
+          )
+          expect(Metanorma::Cli::Compiler).not_to have_received(:compile)
+        end
       end
     end
 
@@ -601,3 +772,6 @@ RSpec.describe Metanorma::Cli::SiteGenerator do
     end
   end
 end
+# rubocop:enable RSpec/ContextWording, RSpec/ExampleLength
+# rubocop:enable RSpec/MultipleExpectations
+# rubocop:enable RSpec/MultipleMemoizedHelpers, RSpec/NestedGroups

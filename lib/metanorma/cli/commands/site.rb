@@ -42,9 +42,9 @@ module Metanorma
 
         option :changed_since,
                type: :string,
-               desc: "Git ref: in each collection, rebuild only the " \
-                     "documents whose sources changed since it, keeping " \
-                     "the existing output of the others"
+               desc: "Git ref: rebuild only the loose documents and " \
+                     "collection members whose sources changed since " \
+                     "it, keeping the existing output of the others"
 
         option :extensions,
                aliases: "-x",

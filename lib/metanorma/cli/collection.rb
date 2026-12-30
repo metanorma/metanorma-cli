@@ -39,6 +39,8 @@ module Metanorma
 
       def self.validate_changed_since!(ref)
         return unless ref
+
+        Metanorma::Cli.load_engine!
         return if changed_since_supported?
 
         raise UnsupportedChangedSinceError,
@@ -47,12 +49,14 @@ module Metanorma
               "the installed metanorma #{Metanorma::VERSION} does not"
       end
 
-      # Older metanorma gems define parse(file) only.
+      # Older metanorma gems define parse(file) only, or predate the
+      # ChangeSet that carries the git diff semantics.
       def self.changed_since_supported?
-        Metanorma::Collection.method(:parse).parameters.any? do |type, name|
-          SPLAT_PARAMS.include?(type) ||
-            (KEYWORD_PARAMS.include?(type) && name == :changed_since)
-        end
+        defined?(Metanorma::Collection::ChangeSet) &&
+          Metanorma::Collection.method(:parse).parameters.any? do |type, name|
+            SPLAT_PARAMS.include?(type) ||
+              (KEYWORD_PARAMS.include?(type) && name == :changed_since)
+          end
       end
       private_class_method :changed_since_supported?
 
