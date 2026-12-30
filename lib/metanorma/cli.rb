@@ -1,27 +1,51 @@
 # frozen_string_literal: true
 
-require "metanorma"
-require "metanorma/flavor"
-
-require "metanorma/site_manifest"
+require "pathname"
 
 require "metanorma/cli/version"
 require "metanorma/cli/errors"
-require "metanorma/cli/command"
 
 module Metanorma
   module Cli
     CONFIG_DIRNAME = ".metanorma"
     CONFIG_FILENAME = "config.yml"
 
+    autoload :Collection, "metanorma/cli/collection"
+    autoload :Compile, "metanorma/cli/compile"
+    autoload :CompileOptions, "metanorma/cli/compile_options"
+    autoload :Compiler, "metanorma/cli/compiler"
+    autoload :ConfigResolver, "metanorma/cli/config_resolver"
+    autoload :Converter, "metanorma/cli/converter"
+    autoload :FlavorCommands, "metanorma/cli/flavor"
+    autoload :FlavorRegistry, "metanorma/cli/flavor_registry"
+    autoload :FlavorSeal, "metanorma/cli/flavor_seal"
+    autoload :Generator, "metanorma/cli/generator"
+    autoload :GitTemplate, "metanorma/cli/git_template"
+    autoload :Keys, "metanorma/cli/keys"
+    autoload :Log, "metanorma/cli/log"
+    autoload :MetanormaConverter, "metanorma/cli/metanorma_converter"
+    autoload :OptionGroups, "metanorma/cli/option_groups"
+    autoload :RfcConverter, "metanorma/cli/rfc_converter"
     autoload :SchemaSiteDetector, "metanorma/cli/schema_site_detector"
+    autoload :SiteGenerator, "metanorma/cli/site_generator"
+    autoload :StsConverter, "metanorma/cli/sts_converter"
     autoload :FileList, "metanorma/cli/file_list"
     autoload :WorkerPool, "metanorma/cli/worker_pool"
     autoload :Progress, "metanorma/cli/progress"
     autoload :GcTuning, "metanorma/cli/gc_tuning"
     autoload :PreconoOutput, "metanorma/cli/precono_output"
+    autoload :UI, "metanorma/cli/ui"
+
+    # Load the metanorma engine and its flavor loader on first use: the
+    # engine is heavy, and CLI-only commands (help, config, ...) must not
+    # pay its load.
+    def self.load_engine!
+      require "metanorma" unless defined?(Metanorma::Compile)
+      require "metanorma/flavor" unless defined?(Metanorma::Flavor)
+    end
 
     def self.load_flavors
+      load_engine!
       Metanorma::Flavor.load_flavors
     end
 
@@ -34,6 +58,7 @@ module Metanorma
     # trying to compile a document or not, and based on that we'll
     # compile the document or show the help documentation.
     #
+    # rubocop:disable-next Metrics/MethodLength
     def self.start(arguments)
       if find_command(arguments).empty?
         arguments.unshift("compile")
@@ -128,11 +153,10 @@ module Metanorma
     end
 
     def self.print_fatal_summary(error)
-      [Output.out, Output.err].each do |io|
-        io.flush if io.respond_to?(:flush)
-      end
       UI.error(error.message)
       exit(-1)
     end
   end
 end
+
+require "metanorma/cli/command"

@@ -1,297 +1,70 @@
-require "metanorma/cli/flavor_seal"
+# frozen_string_literal: true
 
 module Metanorma
   module Cli
-    class Command < ThorWithConfig
-      DEPENDENCY_GEMS =
-        %w(html2doc isodoc metanorma-utils mn2pdf mn-requirements isodoc-i18n
-           metanorma-core metanorma-plugin-glossarist metanorma-plugin-lutaml
-           metanorma-taste relaton-cli pubid glossarist fontist
-           plurimath expressir xmi lutaml emf2svg unitsml
-           vectory ogc-gml oscal suma canon).freeze
-
-      EXPORT_CONFIG_FLAVOR_FILES = [
-        "metanorma/*/*.adoc",
-        "isodoc/*/html/*",
-        "isodoc/*/*.xsl",
-        "isodoc/*/*.yml",
-        "isodoc/*/*.yaml",
-        "relaton/render/*.yml",
-        "relaton/render/*.yaml",
-        "relaton/render-isodoc/**/*.yml",
-        "metanorma/*/*-style.yml",
-      ].freeze
-
+    # Command behavior for flavors, included into Command: listing and
+    # version display (over FlavorRegistry), document creation, and the
+    # compile orchestration that runs the compile pipeline (Compile::Runner).
+    module FlavorCommands
       private
 
+      def flavor_registry
+        @flavor_registry ||= FlavorRegistry.new
+      end
+
       def print_doctypes_table(type)
-        ret = flavor_dictionary
-        if type && ret[type.to_sym]
-          new = {}
-          new[type.to_sym] = ret[type.to_sym]
-          ret = new
-        end
-        table_data = ret.map do |k, v|
-          [k, v[:input], join_keys(v[:format_keys])]
+        entries = flavor_registry.entries
+        entries = entries.slice(type.to_sym) if type && entries[type.to_sym]
+        table_data = entries.map do |key, entry|
+          [key, entry.input, join_keys(entry.format_keys)]
         end
         UI.table(["Type", "Input", "Supported output format"], table_data)
       end
 
-      def flavor_dictionary
-        Metanorma::Cli.load_flavors
-        harness_keys = harness_format_keys
-        processors = Metanorma::Registry.instance.processors
-        ret = {}
-        processors.each do |type_sym, processor|
-          ret[type_sym] = flavor_dictionary_flavor(processor, harness_keys)
-        end
-        flavor_dictionary_bases(ret, processors)
-        flavor_dictionary_taste(ret, harness_keys.map(&:to_s))
-        ret
-      end
-
-      # A flavor entry from its registered processor. A direct flavor
-      # carries its own flavor_data (taste-shaped config including
-      # output-extensions and base-flavor); a base flavor falls back to
-      # the processor's declared output formats.
-      def flavor_dictionary_flavor(processor, harness_keys)
-        data = processor_flavor_data(processor)
-        { format_keys: flavor_dictionary_formats(processor, data,
-                                                 harness_keys),
-          input: processor.input_format }
-      end
-
-      def flavor_dictionary_formats(processor, data, harness_keys)
-        extensions = flavor_data_extensions(data)
-        return extensions | harness_keys.map(&:to_s) if extensions
-
-        processor_output_formats(processor) | harness_keys
-      end
-
-      def processor_output_formats(processor)
-        processor.output_formats.keys |
-          processor_document_transformer_formats(processor)
-      end
-
-      def processor_document_transformer_formats(processor)
-        return [] unless processor.is_a?(Metanorma::Processor)
-        return [] unless Metanorma::Processor.public_method_defined?(
-          :document_transformers,
-        )
-
-        processor.document_transformers
-          .select { |_format, spec| spec[:suffix] }.keys
-      end
-
-      def processor_flavor_data(processor)
-        return unless processor.is_a?(Metanorma::Processor)
-        return unless Metanorma::Processor.public_method_defined?(:flavor_data)
-
-        processor.flavor_data
-      end
-
-      def flavor_data_config(data)
-        data&.config
-      end
-
-      def flavor_config_extensions(config)
-        override = config&.base_override
-        return unless override
-
-        extensions_from_attributes(override.value_attributes)
-      end
-
-      def extensions_from_attributes(attributes)
-        return unless attributes
-
-        extensions_from_string(attributes.output_extensions)
-      end
-
-      def extensions_from_string(raw)
-        return if raw.nil? || raw.to_s.strip.empty?
-
-        raw.split(",").map(&:strip).reject(&:empty?)
-      end
-
-      def flavor_data_extensions(data)
-        flavor_config_extensions(flavor_data_config(data))
-      end
-
-      def flavor_dictionary_bases(ret, processors)
-        processors.each do |type_sym, processor|
-          data = processor_flavor_data(processor)
-          base = base_flavor(type_sym, processor, data) or next
-          entry = ret[type_sym]
-          entry[:base_flavor] = base
-          entry[:native_keys] = ret[base][:format_keys] if ret[base]
-        end
-      end
-
-      # A direct flavor's base flavor: its flavor_data declares one
-      # (config.yaml base-flavor), or its processor converts through
-      # another flavor's Asciidoctor backend (OIML over ISO).
-      def base_flavor(type_sym, processor, data)
-        declared = flavor_data_config(data)&.base_flavor
-        return declared.to_sym unless declared.nil? || declared.to_s.empty?
-
-        backend = processor_backend(processor)
-        backend if backend && backend.to_sym != type_sym.to_sym
-      end
-
-      def processor_backend(processor)
-        return unless processor.is_a?(Metanorma::Processor)
-
-        processor.asciidoctor_backend
-      end
-
-      # Core offers these to every flavor (json, mko) outside the flavor's
-      # own output_formats, so the table reads them from the core.
-      def harness_format_keys
-        options = Metanorma::Compile::CompileOptions
-        return [] unless defined?(options::HARNESS_OUTPUT_FORMATS)
-
-        keys = options::HARNESS_OUTPUT_FORMATS.keys
-        keys.delete(:mko) if keys.include?(:mko) && !mko_available?
-        keys
-      end
-
-      # MKO (metanorma/mko) ships inside the consolidated metanorma gem:
-      # the exporter is the Metanorma::Mko module (metanorma/mko and
-      # metanorma/mko/model), not a separate metanorma-mko gem.
-      def mko_available?
-        Kernel.require "metanorma/mko"
-        Kernel.require "metanorma/mko/model"
-        defined?(Metanorma::Mko) && Metanorma::Mko.respond_to?(:export)
-      rescue LoadError, StandardError
-        false
-      end
-
-      # A registered processor (a direct flavor) owns its own entry; a
-      # lingering taste registration must not override it.
-      def flavor_dictionary_taste(ret, harness_keys)
-        available_tastes.each do |taste|
-          next if ret[taste]
-
-          flavor_dictionary_taste_set(ret, taste, harness_keys)
-        end
-        ret
-      end
-
-      def flavor_dictionary_taste_set(ret, taste, harness_keys)
-        format_keys, base_flavor = taste_format_keys(taste)
-        return unless base_flavor && ret[base_flavor]
-
-        ret[taste] = { format_keys: Array(format_keys) | harness_keys,
-                       base_flavor: base_flavor,
-                       native_keys: ret[base_flavor][:format_keys],
-                       input: ret[base_flavor][:input] }
-      end
-
-      def available_tastes
-        # The core table can be empty until the taste register has booted.
-        tastes = Metanorma::Core::Flavors.available_tastes if
-          defined?(Metanorma::Core::Flavors)
-        return tastes if tastes&.any?
-        return [] unless defined?(Metanorma::TasteRegister)
-
-        Metanorma::TasteRegister.instance.available_tastes
-      end
-
-      def taste_format_keys(type)
-        config = taste_config(type)
-        [flavor_config_extensions(config),
-         taste_base_flavor(type, config)]
-      end
-
-      def taste_config(type)
-        return unless defined?(Metanorma::TasteRegister)
-
-        Metanorma::TasteRegister.instance.get_config(type.to_sym)
-      end
-
-      def taste_base_flavor(type, config)
-        base = config&.base_flavor
-        return base.to_sym unless base.nil? || base.to_s.empty?
-        return unless defined?(Metanorma::Core::Flavors)
-
-        Metanorma::Core::Flavors.find(type.to_sym)&.base_flavor
-      end
-
-      def single_type_extensions(type)
-        dict, ret = single_type_extensions_prep(type)
-        dict or return ret
-        single_type_extensions_lookup(dict, type)
-      end
-
-      def single_type_extensions_lookup(dict, type)
-        k = dict[type.to_sym][:format_keys]
-        UI.say("Supported extensions: #{join_keys(k)}.")
-        b = dict[type.to_sym][:base_flavor] and UI.say("Base flavor: #{b}")
-        n = dict[type.to_sym][:native_keys] and
-          UI.say("Flavor extensions: #{join_keys n}")
-      end
-
-      def single_type_extensions_prep(type)
-        type or return [nil, false]
-        ret = flavor_dictionary
-        unless ret[type.to_sym]
+      def single_type_extensions?(type)
+        type or return false
+        entry = flavor_registry.entry(type)
+        unless entry
           UI.say("Couldn't load #{type}, please provide a valid type!")
-          return [nil, true]
+          return true
         end
-        [ret, true]
+        found_extensions(entry)
+        true
+      end
+
+      def found_extensions(entry)
+        UI.say("Supported extensions: #{join_keys(entry.format_keys)}.")
+        UI.say("Base flavor: #{entry.base_flavor}") if entry.base_flavor
+        UI.say("Flavor extensions: #{join_keys(entry.native_keys)}") if
+          entry.native_keys
       end
 
       def all_type_extensions
-        message = "Supported extensions per type: \n"
-        ret = flavor_dictionary
-        ret.each do |k, v|
-          v[:base_flavor] and b = " (base flavor: #{v[:base_flavor]})"
-          v[:native_keys] and
-            n = ". (Flavor extensions: #{join_keys(v[:native_keys])})"
-          message += "#{k}#{b}: #{join_keys(v[:format_keys])}#{n}.\n"
+        message = +"Supported extensions per type: \n"
+        flavor_registry.entries.each do |key, entry|
+          base = entry.base_flavor && " (base flavor: #{entry.base_flavor})"
+          native = entry.native_keys &&
+            ". (Flavor extensions: #{join_keys(entry.native_keys)})"
+          message << "#{key}#{base}: #{join_keys(entry.format_keys)}" \
+                     "#{native}.\n"
         end
         UI.say(message)
       end
 
       def backend_version(type)
-        type and UI.say(find_backend(type).version)
-      end
-
-      def backend_processors
-        @backend_processors ||= begin
-          Metanorma::Cli.load_flavors
-          Metanorma::Registry.instance.processors
-        end
-      end
-
-      def find_backend(type)
-        load_flavours(type)
-        Metanorma::Registry.instance.find_processor(type&.to_sym)
+        type and UI.say(flavor_registry.processor(type).version)
       end
 
       def supported_backends
         UI.say("Metanorma #{Metanorma::VERSION}")
         UI.say("Metanorma::Cli #{VERSION}")
-        Metanorma::Cli.load_flavors
-        Metanorma::Registry.instance.processors.map do |_type, processor|
-          UI.say(processor.version)
-        end
+        flavor_registry.processor_versions.each { |version| UI.say(version) }
       end
 
       def dependencies_versions
-        versions = Gem.loaded_specs
-        DEPENDENCY_GEMS.sort.each do |k|
-          spec = versions[k] || installed_gem_spec(k) or next
-          UI.say("#{k} #{spec.version}")
+        flavor_registry.dependency_versions.each do |name, version|
+          UI.say("#{name} #{version}")
         end
-      end
-
-      # gems installed but not loaded by the version command itself
-      # (e.g. emf2svg) are still reported, from the installed specs
-      def installed_gem_spec(name)
-        Gem::Specification.find_by_name(name)
-      rescue Gem::LoadError
-        nil
       end
 
       def join_keys(keys)
@@ -308,15 +81,10 @@ module Metanorma
         )
       end
 
-      def load_flavours(type)
-        Metanorma::Cli.load_flavors
-        type and Metanorma::Core::FlavorLoader.load_flavor(type)
-      end
-
       def select_wildcard_documents(filename)
-        if filename.include?("*")
-          Dir.glob(Pathname.new(filename))
-        end
+        return unless filename.include?("*")
+
+        Dir.glob(Pathname.new(filename))
       end
 
       # The documents of this run: the ones a --file-list declares, or the
@@ -348,71 +116,32 @@ module Metanorma
         FileList.read(options[:file_list])
       end
 
-      def compile_document(filename, options, precono = nil)
-        check_mko_exporter(options[:extensions])
-        Metanorma::Cli.load_flavors
-        errors = compile_document_errors(filename, options, precono)
-        raise Errors::CompilationError, errors if errors.any?
-      end
-
-      def compile_document_errors(filename, options, precono)
-        if precono&.diagnostics?
-          compiler = Metanorma::Cli::Compiler.new(filename, options)
-          begin
-            compiler.compile
-          ensure
-            precono.add_diagnostics(compiler.diagnostics)
-          end
-        else
-          Metanorma::Cli::Compiler.compile(filename, options)
-        end
-      end
-
-      # Compile several documents, over the Ractor worker pool when
-      # WorkerPool.use_pool? says the run is a pool run (more than one
-      # document and METANORMA_RACTOR_WORKERS enabled). --diagnostics-jsonl
-      # and --log-jsonl collect across the whole run.
+      # Compile the documents through the compile pipeline: Precono output
+      # channels and diagnostics wrap a Compile::Runner run; the Runner
+      # selects the sequential or the Ractor-pool executor.
       def compile_documents(documents)
-        precono = Metanorma::Cli::PreconoOutput.new(options)
-        precono.start
-        begin
-          compile_documents_with_precono(documents, precono)
-        ensure
-          precono.finish
-        end
-      end
-
-      def compile_documents_with_precono(documents, precono)
-        if WorkerPool.use_pool?(documents.size)
-          compile_documents_in_pool(documents, precono)
-        else
-          documents.each do |document|
-            compile_document(document, options.dup, precono)
-          end
-        end
-      end
-
-      def compile_documents_in_pool(documents, precono = nil)
-        check_mko_exporter(options[:extensions])
+        compile_options = CompileOptions.from(options)
+        check_mko_exporter(compile_options[:extensions])
         Metanorma::Cli.load_flavors
-        FlavorSeal.seal!(options[:type])
-        errors = WorkerPool.new(precono_output: precono)
-          .compile(pool_jobs(documents)).flat_map { |result| result[:errors] }
-        raise Errors::CompilationError, errors if errors.any?
-      end
-
-      def pool_jobs(documents)
-        documents.map do |document|
-          { file: document, options: pool_compile_options }
+        seal_if_pool(compile_options, documents)
+        with_precono_output(compile_options) do |precono|
+          Compile::Runner.new(precono_output: precono)
+            .compile_documents(documents, compile_options)
         end
       end
 
-      # metanorma's compile option is `novalid`; the CLI spells the switch
-      # --no-valid.
-      def pool_compile_options
-        opts = options.dup
-        opts[:novalid] = opts.delete(:no_valid) if opts.key?(:no_valid)
-        opts
+      def seal_if_pool(compile_options, documents)
+        return unless Compile::PoolExecutor.applicable?(documents.size)
+
+        FlavorSeal.seal!(compile_options[:type])
+      end
+
+      def with_precono_output(compile_options)
+        precono = PreconoOutput.new(compile_options.to_h)
+        precono.start
+        yield precono
+      ensure
+        precono&.finish
       end
 
       def check_mko_exporter(extensions)
@@ -420,119 +149,11 @@ module Metanorma
           extension.strip.casecmp?("mko")
         end
         return unless requests_mko
-        return if mko_available?
+        return if flavor_registry.mko_available?
 
         raise Errors::MkoExporterError,
               "MKO output requires the MKO exporter bundled in " \
               "the metanorma gem"
-      end
-
-      def export_config_flavor(type)
-        base, taste, dir = export_config_flavor_prep(type)
-        base or return
-        gem_lib_path = export_config_flavor_gem(base) or return
-        copied_files = export_config_copy_files(gem_lib_path, dir)
-        validate_copied_files_base(copied_files, base, dir)
-        taste or return
-        export_config_taste(taste, dir)
-      end
-
-      def export_config_copy_files(gem_lib_path, dir)
-        copied_files = []
-        EXPORT_CONFIG_FLAVOR_FILES.each do |pattern|
-          full_pattern = gem_lib_path.join(pattern)
-          Pathname.glob(full_pattern).each do |source_file|
-            copied_files << export_config_copy_file(source_file, gem_lib_path,
-                                                    dir)
-          end
-        end
-        copied_files.compact
-      end
-
-      def export_config_copy_file(source_file, gem_lib_path, dir)
-        source_file.directory? and return
-        relative_path = source_file.relative_path_from(gem_lib_path)
-        dest_file = Pathname.new(dir).join(relative_path)
-        FileUtils.mkdir_p(dest_file.dirname) unless dest_file.dirname.exist?
-        FileUtils.cp(source_file, dest_file)
-        relative_path.to_s
-      end
-
-      def export_config_flavor_prep(type)
-        dict = type && flavor_dictionary
-        (dict && dict[type.to_sym]) or
-          return export_config_flavor_invalid(type)
-        FileUtils.mkdir_p("export-config-#{type}")
-        base = dict[type.to_sym][:base_flavor]
-        [base || type, base ? type : nil, "export-config-#{type}"]
-      end
-
-      def export_config_flavor_invalid(type)
-        if type
-          UI.say("Couldn't load #{type}, please provide a valid type!")
-        else
-          UI.say("Please specify a standard type")
-        end
-        [nil, nil, nil]
-      end
-
-      def export_config_flavor_gem(base)
-        begin
-          gem_spec = Gem::Specification.find_by_name("metanorma-#{base}")
-        rescue Gem::MissingSpecError
-          UI.say("Gem metanorma-#{base} is not installed")
-          return
-        end
-        Pathname.new(gem_spec.full_gem_path).join("lib")
-      end
-
-      def validate_copied_files_base(copied_files, base, dir)
-        if copied_files.empty?
-          UI.say("No matching configuration files found in metanorma-#{base}")
-        else
-          UI.say("Exported #{copied_files.size} configuration file(s) " \
-                 "from metanorma-#{base} to #{dir}")
-        end
-      end
-
-      def export_config_taste(taste, dir)
-        gem_data_path = export_config_taste_gem or return
-        source_path = gem_data_path.join(taste.to_s)
-        unless source_path.exist?
-          UI.say("Taste data directory not found: #{source_path}")
-          return
-        end
-        dest_path = Pathname.new(dir).join("taste")
-        copied_files = export_config_taste_copy_files(source_path,
-                                                      gem_data_path, dest_path)
-        validate_copied_files_taste(copied_files, taste, dest_path)
-      end
-
-      def export_config_taste_gem
-        begin
-          gem_spec = Gem::Specification.find_by_name("metanorma-taste")
-        rescue Gem::MissingSpecError
-          UI.say("Gem metanorma-taste is not installed")
-          return
-        end
-        Pathname.new(gem_spec.full_gem_path).join("data")
-      end
-
-      def export_config_taste_copy_files(source_path, gem_data_path, dest_path)
-        pattern = source_path.join("**", "*")
-        copied_files = Pathname.glob(pattern).map do |source_file|
-          export_config_copy_file(source_file, gem_data_path, dest_path)
-        end
-        copied_files.compact
-      end
-
-      def validate_copied_files_taste(copied_files, taste, dest_path)
-        if copied_files.empty?
-          UI.say("No files found in metanorma-taste/taste/#{taste}")
-        else
-          UI.say("Exported #{copied_files.size} taste configuration file(s) " \
-                 "from metanorma-taste to #{dest_path}")
-        end
       end
     end
   end

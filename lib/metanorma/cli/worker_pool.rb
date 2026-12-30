@@ -2,7 +2,6 @@
 
 require "fractor"
 require "metanorma/cli/compiler"
-require "metanorma/cli/output"
 require "metanorma/cli/precono_output"
 require "metanorma/cli/progress"
 
@@ -45,6 +44,11 @@ module Metanorma
         end
 
         def enabled?
+          enabled_for?(workers)
+        end
+
+        # Whether a pool of +workers+ Ractors can run in this process.
+        def enabled_for?(workers)
           workers.positive? && Fractor::RUBY_4_0_OR_HIGHER &&
             ractor_gc_safe?
         end
@@ -67,8 +71,8 @@ module Metanorma
         # it pays off from the second document on, and only when the pool
         # is enabled at all. One document keeps the sequential path - no
         # Ractor boot cost for a single compile.
-        def use_pool?(document_count)
-          document_count > 1 && enabled?
+        def use_pool?(document_count, workers: self.workers)
+          document_count > 1 && enabled_for?(workers)
         end
       end
 
@@ -222,7 +226,7 @@ module Metanorma
       end
 
       def initialize(workers: self.class.workers, progress: nil,
-                     io: Metanorma::Cli::Output.out, env: ENV,
+                     io: nil, env: ENV,
                      precono_output: nil)
         @workers = workers
         @progress_mode = progress
@@ -258,20 +262,7 @@ module Metanorma
       end
 
       def finalize_results(files, results)
-        ordered = ordered_results(files, results)
-        write_precono_diagnostics(ordered)
-        ordered
-      end
-
-      # --diagnostics-jsonl: hand the ordered per-document diagnostics to
-      # the Precono output.
-      def write_precono_diagnostics(ordered)
-        return unless precono_diagnostics?
-
-        ordered.each do |result|
-          @precono_output
-            .add_diagnostics(@result_diagnostics[result[:file]] || [])
-        end
+        ordered_results(files, results)
       end
 
       def finish_run(run, progress, jobs, files, results)
@@ -301,8 +292,17 @@ module Metanorma
         stop_ticker(run[:ticker])
       end
 
+      # [{ file:, errors:, diagnostics?: }, ...] in job order. The
+      # per-document diagnostics ride on the results when --diagnostics-jsonl
+      # is on; the compile Runner hands them to the Precono output.
       def ordered_results(files, results)
-        files.map { |file| { file: file, errors: results.fetch(file, []) } }
+        files.map do |file|
+          result = { file: file, errors: results.fetch(file, []) }
+          if precono_diagnostics?
+            result[:diagnostics] = @result_diagnostics[file] || []
+          end
+          result
+        end
       end
 
       def compile_works(jobs, files, pdf_requests)

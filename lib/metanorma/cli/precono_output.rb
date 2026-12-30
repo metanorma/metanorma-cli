@@ -24,6 +24,28 @@ module Metanorma
       LEVELS = %w[trace debug info warn error fatal].freeze
       DEFAULT_LEVEL = "info"
 
+      # A Precono sink that writes events at or above +level+ to an IO as
+      # JSON Lines (one Precono::LogEvent per line).
+      class LogFileHandler
+        def initialize(io, level = DEFAULT_LEVEL)
+          @io = io
+          @level = level
+        end
+
+        def call(event)
+          return nil if rank(event.level) < rank(@level)
+
+          @io.puts(JSON.generate(event.respond_to?(:to_h) ? event.to_h : event))
+          nil
+        end
+
+        private
+
+        def rank(level)
+          LEVELS.index(level.to_s) || 0
+        end
+      end
+
       attr_reader :diagnostics_path, :log_path, :log_level
 
       def initialize(options = {})
@@ -52,6 +74,7 @@ module Metanorma
       def start
         return self unless log?
 
+        @previous_configuration = current_log_configuration
         @log_io = File.open(@log_path, "w")
         self.class.configure_log(@log_io, @log_level)
         @log_configured = true
@@ -73,9 +96,23 @@ module Metanorma
         return unless defined?(Metanorma::Log)
 
         Metanorma::Log.configure do |config|
-          config.channel("*").level = level
-          config.sink = sink
+          provider_channel_names.each do |name|
+            config.channel(name).level = level
+          end
+          config.channel("*").add_sink(sink_handler(sink, level))
         end
+      end
+
+      # The channels the metanorma stack declares (metanorma.*, relaton.*):
+      # the --log-level applies to them. The CLI channels keep their own
+      # console level so CLI messages are not silenced by --log-level.
+      def self.provider_channel_names
+        Metanorma::Log.channels.map(&:name)
+          .reject { |name| name.start_with?("metanorma_cli") }
+      end
+
+      def self.sink_handler(sink, level)
+        sink.is_a?(IO) ? LogFileHandler.new(sink, level) : sink
       end
 
       # Collect one document's Precono diagnostics (Precono::Diagnostic
@@ -101,16 +138,41 @@ module Metanorma
         self
       end
 
-      # Write the accumulated diagnostics and restore the default Precono
-      # log configuration; always closes the log file.
+      # Write the accumulated diagnostics and restore the log configuration
+      # that was in place before #start (the CLI console sink and any host
+      # configuration survive); always closes the log file.
       def finish
         write_diagnostics if diagnostics?
-        Metanorma::Log.reset! if @log_configured && defined?(Metanorma::Log)
+        restore_log_configuration if @log_configured && defined?(Metanorma::Log)
       ensure
         close_log
       end
 
       private
+
+      def current_log_configuration
+        defined?(Metanorma::Log) ? Metanorma::Log.configuration : nil
+      end
+
+      def restore_log_configuration
+        previous = @previous_configuration
+        return Metanorma::Log.reset! if previous.nil?
+
+        Metanorma::Log.configure do |config|
+          config.reset!
+          restore_channels(config, previous)
+          config.sinks = previous.sinks
+        end
+      end
+
+      def restore_channels(config, previous)
+        previous.channel_levels.each do |pattern, level|
+          config.channel(pattern).level = level
+        end
+        previous.channel_sinks.each do |pattern, sinks|
+          config.channel(pattern).sinks = sinks
+        end
+      end
 
       def write_diagnostics
         File.open(@diagnostics_path, "w") do |io|

@@ -1,5 +1,4 @@
 require "json"
-require "metanorma/cli/output"
 require "metanorma/cli/ui"
 
 module Metanorma
@@ -30,8 +29,9 @@ module Metanorma
         end
 
         # @return [Integer] exit status (0 equivalent / 1 different /
-        #   2 error); output goes to the given IO (default the CLI output)
-        def run(out = Metanorma::Cli::Output.out)
+        #   2 error); output goes to the given IO, or through the CLI's
+        #   Precono output channel when nil
+        def run(out = nil)
           return EXIT_ERROR unless files_exist?
 
           require "canon"
@@ -68,7 +68,7 @@ module Metanorma
         # rubocop:disable Naming/PredicateMethod -- verbose: true makes
         # equivalent? return a full ComparisonResult, not a boolean
         def report(result, out)
-          out.puts render(result)
+          Metanorma::Cli::Log.emit(render(result), out)
           result.equivalent? ? EXIT_EQUIVALENT : EXIT_DIFFERENT
         end
 
@@ -138,8 +138,7 @@ module Metanorma
         def color?
           return false if @options[:color] == false
 
-          out = Metanorma::Cli::Output.out
-          out.respond_to?(:tty?) && out.tty?
+          $stdout.respond_to?(:tty?) && $stdout.tty?
         end
 
         # canon has no machine-readable report; serialise its DiffNode

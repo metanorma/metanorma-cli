@@ -28,8 +28,10 @@ module Metanorma
         end
 
         # @return [Integer] exit status (0 report written, 2 error)
-        def run(out = Metanorma::Cli::Output.out)
-          out.puts Changes::Report.new(report, @options).render
+        def run(out = nil)
+          Metanorma::Cli::Log.emit(
+            Changes::Report.new(report, @options).render, out
+          )
           EXIT_OK
         rescue StandardError => e
           Metanorma::Cli::UI.warn "metanorma amendments: #{e.message}"

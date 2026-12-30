@@ -102,5 +102,36 @@ RSpec.describe Metanorma::Cli::Command, "#compile" do
     expect(status.success?).to be(true), output + err
     expect(output + err).not_to include("Ractor::IsolationError")
   end
+
+  # A single-document list never enters the Ractor pool. When a progress
+  # mode is requested explicitly through METANORMA_PROGRESS (as the corpus
+  # ractor-compile workflow sets it), the sequential path emits the same
+  # completion line the pool's plain renderer prints, so the document is
+  # timed like the pooled shards.
+  it "prints the progress completion line for a single-document list" do
+    document = write_document("single.adoc", "文件列表单篇")
+    output, err, status = run_metanorma(
+      "compile", "-t", "gb", "-x", "html", "--no-install-fonts",
+      "--agree-to-terms", "--file-list", write_list(document),
+      chdir: work_dir,
+      env: { "METANORMA_PROGRESS" => "plain" }
+    )
+
+    expect(status.success?).to be(true), output + err
+    expect(File.exist?(document.sub(/\.adoc\z/, ".html"))).to be(true)
+    expect(output).to match(/^\[1\/1 100%\] .*single\.adoc \(\d+\.\d+s\)$/)
+  end
+
+  it "writes no progress line when METANORMA_PROGRESS is unset" do
+    document = write_document("quiet.adoc", "文件列表静默")
+    output, err, status = run_metanorma(
+      "compile", "-t", "gb", "-x", "html", "--no-install-fonts",
+      "--agree-to-terms", "--file-list", write_list(document),
+      chdir: work_dir
+    )
+
+    expect(status.success?).to be(true), output + err
+    expect(output).not_to match(/^\[1\/1 100%\]/)
+  end
 end
 # rubocop:enable RSpec/ExampleLength, RSpec/MultipleExpectations

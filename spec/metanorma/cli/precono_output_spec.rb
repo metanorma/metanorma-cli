@@ -73,7 +73,7 @@ RSpec.describe Metanorma::Cli::PreconoOutput do
       output.start
       sinks = Metanorma::Log.configuration.sinks_for("metanorma.compile")
       expect(sinks.size).to eq(1)
-      expect(sinks.first).to be_a(File)
+      expect(sinks.first).to be_a(Metanorma::Cli::PreconoOutput::LogFileHandler)
       expect(Metanorma::Log.configuration.level_for("metanorma.compile"))
         .to eq("debug")
       output.finish

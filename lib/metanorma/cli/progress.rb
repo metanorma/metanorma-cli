@@ -1,10 +1,8 @@
 # frozen_string_literal: true
 
-require "metanorma/cli/output"
-
 module Metanorma
   module Cli
-    # Progress monitor facade for the Ractor worker pool.
+    # Progress monitor facade for compile runs.
     #
     # Modes: :tty (live block), :plain (one line per completion, plus
     # log records), :json (NDJSON events), :none. Selected by
@@ -15,6 +13,11 @@ module Metanorma
     #   [:stage, file, stage_name, phase, secs, ok]
     #   [:done, file, errors]
     #   [:pdf_start, label] / [:pdf_done, label, secs, ok]
+    #
+    # The plain renderer emits its lines as Precono::LogEvents on the CLI
+    # progress channel when no io is given (the CLI path); the interactive
+    # tty and json renderers write to their stream (the terminal, or the
+    # caller's io in specs).
     module Progress
       MODES = %w[tty plain json none].freeze
 
@@ -29,7 +32,7 @@ module Metanorma
       autoload :JsonRenderer, "metanorma/cli/progress/json_renderer"
 
       class << self
-        def mode(explicit: nil, io: Metanorma::Cli::Output.out, env: ENV)
+        def mode(explicit: nil, io: nil, env: ENV)
           value = (explicit || env["METANORMA_PROGRESS"]).to_s.strip.downcase
           return value.to_sym if MODES.include?(value)
 
@@ -37,21 +40,22 @@ module Metanorma
         end
 
         def tty?(io, env)
-          io.respond_to?(:tty?) && io.tty? && env["TERM"] != "dumb" &&
-            !env.key?("CI")
+          stream = io || $stdout
+          stream.respond_to?(:tty?) && stream.tty? &&
+            env["TERM"] != "dumb" && !env.key?("CI")
         end
 
-        def build(mode: nil, io: Metanorma::Cli::Output.out, env: ENV)
+        def build(mode: nil, io: nil, env: ENV)
           renderer_for(self.mode(explicit: mode, io: io, env: env),
                        io: io, env: env)
         end
 
         def renderer_for(mode, io:, env:)
           case mode
-          when :tty then tty_renderer(io, env)
+          when :tty then tty_renderer(io || $stdout, env)
           when :plain
             PlainRenderer.new(io: io, glyphs: Glyphs.for(env: env))
-          when :json then JsonRenderer.new(io: io)
+          when :json then JsonRenderer.new(io: io || $stdout)
           else NullRenderer.new
           end
         end

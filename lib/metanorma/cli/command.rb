@@ -1,27 +1,19 @@
 # frozen_string_literal: true
 
-require "metanorma/cli/compiler"
-require "metanorma/cli/generator"
-require "metanorma/cli/collection"
-require "metanorma/cli/git_template"
 require "metanorma/cli/thor_with_config"
+require "metanorma/cli/commands"
 require "metanorma/cli/commands/config"
 require "metanorma/cli/commands/template_repo"
 require "metanorma/cli/commands/site"
-require "metanorma/cli/commands/diff"
-require "metanorma/cli/commands/changes"
-require "metanorma/cli/commands/amendments"
 require "metanorma/release/cli"
-require "moxml"
-require "metanorma/cli/converter"
-require "metanorma/cli/rfc_converter"
-require "metanorma/cli/sts_converter"
-require "metanorma/cli/metanorma_converter"
-require_relative "flavor"
 
 module Metanorma
   module Cli
     class Command < ThorWithConfig
+      include FlavorCommands
+
+      DEPENDENCY_GEMS = FlavorRegistry::DEPENDENCY_GEMS
+
       INPUT_CONVERTERS = {
         "rfc" => RfcConverter,
         "sts" => StsConverter,
@@ -98,19 +90,7 @@ module Metanorma
                                   "(accompanied with -t)"
       option :output_dir, aliases: "-o",
                           desc: "Directory to save compiled files"
-      option :strict, aliases: "-S", type: :boolean,
-                      desc: "Strict compilation: abort if there are any errors"
-      option :no_valid, type: :boolean, default: false,
-                        desc: "Skip document validation"
-      option :agree_to_terms,
-             type: :boolean,
-             desc: "Agree / Disagree with all third-party licensing terms " \
-                   "presented (WARNING: do know what you are agreeing with!)"
-      option :install_fonts, type: :boolean, default: true,
-                             desc: "Install required fonts"
-      option :continue_without_fonts,
-             type: :boolean,
-             desc: "Continue processing even when fonts are missing"
+      OptionGroups.apply(self, OptionGroups::SHARED_COMPILE_FLAGS)
       option :base_dir,
              desc: "Anchor AsciiDoc asset resolution and the include " \
                    "jail at this directory (default: the working " \
@@ -126,43 +106,24 @@ module Metanorma
              desc: "Minimum Precono log level for --log-jsonl: trace, " \
                    "debug, info, warn, error or fatal (default: info)"
 
-      # rubocop:disable Metrics/PerceivedComplexity
-      # rubocop:disable Metrics/AbcSize
       def compile(file_name = nil)
         if options[:version]
-          invoke(:version, [], type: options[:type], format: options[:format])
-
+          compile_version
         elsif options[:log_messages]
-          invoke(:log_messages, [], type: options[:type], agree_to_terms: true)
-
+          compile_log_messages
         elsif file_name || options[:file_list]
           compile_documents(compile_corpus(file_name))
-
         else
           compile_without_input
         end
       end
-      # rubocop:enable Metrics/AbcSize
-      # rubocop:enable Metrics/PerceivedComplexity
 
       desc "collection FILENAME", "Render HTML pages from XML/YAML colection"
       option :format, aliases: "-x", type: :string, desc: "Formats to generate"
       option :output_folder, aliases: "-w",
                              desc: "Directory to save compiled files"
       option :coverpage, aliases: "-c", desc: "Liquid template"
-      option :agree_to_terms,
-             type: :boolean,
-             desc: "Agree / Disagree with all third-party licensing terms " \
-                   "presented (WARNING: do know what you are agreeing with!)"
-      option :install_fonts, type: :boolean, default: true,
-                             desc: "Install required fonts"
-      option :continue_without_fonts,
-             type: :boolean,
-             desc: "Continue processing even when fonts are missing"
-      option :strict, aliases: "-S", type: :boolean,
-                      desc: "Strict compilation: abort if there are any errors"
-      option :no_valid, type: :boolean, default: false,
-                        desc: "Skip document validation"
+      OptionGroups.apply(self, OptionGroups::SHARED_COMPILE_FLAGS)
       option :changed_since, type: :string,
                              desc: "Git ref: rebuild only the documents " \
                                    "whose sources changed since it, keeping " \
@@ -320,7 +281,7 @@ module Metanorma
 
       desc "list-extensions", "List supported extensions"
       def list_extensions(type = nil)
-        single_type_extensions(type) || all_type_extensions
+        single_type_extensions?(type) || all_type_extensions
       end
 
       desc "list-doctypes", "List supported doctypes"
@@ -330,7 +291,7 @@ module Metanorma
 
       desc "export-config", "Export flvor configuration"
       def export_config(type = nil)
-        export_config_flavor(type)
+        Commands::ExportConfig.new(type).run
       end
 
       desc "template-repo", "Manage metanorma templates repository"
@@ -339,7 +300,8 @@ module Metanorma
       desc "site", "Manage site for metanorma collections"
       subcommand :site, Metanorma::Cli::Commands::Site
 
-      desc "release SUBCOMMAND ...", "Document registry commands (metanorma-release)"
+      desc "release SUBCOMMAND ...",
+           "Document registry commands (metanorma-release)"
       subcommand :release, Metanorma::Release::CLI
 
       desc "config", "Manage configuration file"
@@ -350,6 +312,14 @@ module Metanorma
       end
 
       private
+
+      def compile_version
+        invoke(:version, [], type: options[:type], format: options[:format])
+      end
+
+      def compile_log_messages
+        invoke(:log_messages, [], type: options[:type], agree_to_terms: true)
+      end
 
       def converter_for(inputfile)
         format = input_format(inputfile)
@@ -368,6 +338,7 @@ module Metanorma
       end
 
       def detect_input_format(inputfile)
+        require "moxml"
         root = Moxml.parse(File.read(inputfile), strict: false).root
         format = INPUT_FORMATS_BY_ROOT[root&.name]
         return format if format

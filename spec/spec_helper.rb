@@ -16,14 +16,17 @@ end
 require "bundler/setup"
 require "rspec-command"
 require "metanorma/cli"
+require "metanorma"
+require "metanorma/flavor"
 require "fileutils"
 require "mn2pdf"
 require "xml-c14n"
 require "relaton/logger"
+require "relaton/cli"
 
-Dir["./spec/support/**/*.rb"].sort.each { |file| require file }
+Dir["./spec/support/**/*.rb"].each { |file| require file }
 
-RSpec.shared_context "global helpers" do
+RSpec.shared_context "with global helpers" do
   let(:tmp_dir) { Pathname.new(Dir.tmpdir) }
 end
 
@@ -45,7 +48,7 @@ RSpec.configure do |config|
     ENV["GIT_TERMINAL_PROMPT"] = "0"
   end
 
-  config.include_context "global helpers"
+  config.include_context "with global helpers"
 
   # No example may write to the real stdout/stderr: everything a spec
   # expects to read must come from the captured streams, not the suite log.
@@ -80,7 +83,7 @@ RSpec.configure do |config|
   config.include RSpecCommand
 end
 
-# rubocop:disable Layout/LineLength
+# rubocop:disable-next Layout/LineLength
 def strip_guid(xml)
   xml.gsub(%r{ id="_[^"]+"}, ' id="_"')
     .gsub(%r{ target="_[^"]+"}, ' target="_"')
@@ -93,9 +96,8 @@ def strip_guid(xml)
     .gsub(%r{<fetched>[^<]+</fetched>}, "<fetched/>")
     .gsub(%r{ schema-version="[^"]+"}, "")
 end
-# rubocop:enable Layout/LineLength
 
-ASCIIDOC_BLANK_HDR = <<~"HDR"
+ASCIIDOC_BLANK_HDR = <<~HDR
   = Document title
   Author
   :docfile: test.adoc
@@ -105,7 +107,7 @@ ASCIIDOC_BLANK_HDR = <<~"HDR"
 
 HDR
 
-ASCIIDOC_PREAMBLE_HDR = <<~"HDR"
+ASCIIDOC_PREAMBLE_HDR = <<~HDR
   = Document title
   Author
   :docfile: test.adoc
@@ -117,7 +119,7 @@ ASCIIDOC_PREAMBLE_HDR = <<~"HDR"
 
 HDR
 
-ASCIIDOC_CONFIGURED_HDR = <<~"HDR"
+ASCIIDOC_CONFIGURED_HDR = <<~HDR
   = Document title
   Author
   :docfile: test.adoc
@@ -148,7 +150,7 @@ ASCIIDOC_CONFIGURED_HDR = <<~"HDR"
   ----
 HDR
 
-ISOXML_BLANK_HDR = <<~"HDR".freeze
+ISOXML_BLANK_HDR = <<~HDR.freeze
   <?xml version="1.0" encoding="UTF-8"?>
   <iso-standard xmlns="http://riboseinc.com/isoxml">
   <bibdata type="article">
@@ -179,7 +181,7 @@ ISOXML_BLANK_HDR = <<~"HDR".freeze
       <substage>60</substage>
     </status>
     <copyright>
-      <from>#{Time.new.year}</from>
+      <from>#{Time.now.year}</from>
       <owner>
         <organization>
           <name>International Organization for Standardization</name>
@@ -197,7 +199,7 @@ ISOXML_BLANK_HDR = <<~"HDR".freeze
 HDR
 
 def mock_pdf
-  allow(::Mn2pdf).to receive(:convert) do |url, output, _c, _d|
+  allow(Mn2pdf).to receive(:convert) do |url, output, _c, _d|
     FileUtils.cp(url.delete('"'), output.delete('"'))
   end
 end
