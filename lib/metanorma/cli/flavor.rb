@@ -10,10 +10,12 @@ module Metanorma
 
       EXPORT_CONFIG_FLAVOR_FILES = [
         "metanorma/*/*.adoc",
-        "isodoc/*/html/*",
-        "isodoc/*/*.xsl",
-        "isodoc/*/*.yml",
-        "isodoc/*/*.yaml",
+        "metanorma/*/xsl/*.xsl",
+        "metanorma/*/i18n/*.yml",
+        "metanorma/*/i18n/*.yaml",
+        "metanorma/*/presentation/html/*",
+        "metanorma/*/presentation/*.yml",
+        "metanorma/*/presentation/*.yaml",
         "relaton/render/*.yml",
         "relaton/render/*.yaml",
         "relaton/render-isodoc/**/*.yml",

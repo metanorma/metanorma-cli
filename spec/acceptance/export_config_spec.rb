@@ -31,13 +31,11 @@ RSpec.describe "Metanorma" do
         expect(Dir.exist?(export_dir)).to be true
         expect(File.exist?(File.join(export_dir,
                                      "metanorma/iso/boilerplate.adoc"))).to be true
-        expect(File.exist?(File.join(export_dir,
-                                     "isodoc/iso/html/isodoc.scss"))).to be true
         # https://github.com/metanorma/metanorma-cli/issues/421
         expect(File.exist?(File.join(export_dir,
-                                     "isodoc/iso/iso.international-standard.xsl"))).to be true
+                                     "metanorma/iso/xsl/iso.international-standard.xsl"))).to be true
         expect(File.exist?(File.join(export_dir,
-                                     "isodoc/iso/i18n-en.yaml"))).to be true
+                                     "metanorma/iso/i18n/i18n-en.yaml"))).to be true
         expect(File.exist?(File.join(export_dir,
                                      "metanorma/iso/iso-style.yml"))).to be true
         FileUtils.rm_rf(export_dir) if Dir.exist?(export_dir)
@@ -61,7 +59,9 @@ RSpec.describe "Metanorma" do
         expect(File.exist?(File.join(export_dir,
                                      "metanorma/iso/boilerplate.adoc"))).to be true
         expect(File.exist?(File.join(export_dir,
-                                     "isodoc/iso/html/isodoc.scss"))).to be true
+                                     "metanorma/iso/xsl/iso.international-standard.xsl"))).to be true
+        expect(File.exist?(File.join(export_dir,
+                                     "metanorma/iso/i18n/i18n-en.yaml"))).to be true
         expect(File.exist?(File.join(export_dir,
                                      "metanorma/iso/iso-style.yml"))).to be true
 
