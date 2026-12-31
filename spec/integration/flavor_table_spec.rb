@@ -35,18 +35,30 @@ RSpec.describe "flavor table integration" do
     expect(Metanorma::Core::Flavors.table.canonical(:icc).name).to eq(:iso)
   end
 
+  # The core renamed the processor reader from asciidoctor_backend to
+  # converter_backend (metanorma ebd26947c); read either so this spec runs
+  # against both the released core and the renamed one.
+  def converter_backend(processor_class)
+    processor = processor_class.new
+    if processor.respond_to?(:converter_backend)
+      return processor.converter_backend
+    end
+
+    processor.asciidoctor_backend
+  end
+
   it "registers direct flavors with their processors and converter backends" do
     oiml = Metanorma::Core::Flavors.find(:oiml)
     expect(oiml).not_to be_nil
     expect(oiml.base_flavor).to be_nil
     expect(oiml.processor).to eq(Metanorma::Oiml::Processor)
-    expect(oiml.processor.new.converter_backend).to eq(:iso)
+    expect(converter_backend(oiml.processor)).to eq(:iso)
 
     pdfa = Metanorma::Core::Flavors.find(:pdfa)
     expect(pdfa).not_to be_nil
     expect(pdfa.base_flavor).to be_nil
     expect(pdfa.processor).to eq(Metanorma::Pdfa::Processor)
-    expect(pdfa.processor.new.converter_backend).to eq(:ribose)
+    expect(converter_backend(pdfa.processor)).to eq(:ribose)
   end
 
   it "registers the IALA direct flavor over the IHO converter backend" do
@@ -58,7 +70,7 @@ RSpec.describe "flavor table integration" do
     expect(iala).not_to be_nil
     expect(iala.base_flavor).to be_nil
     expect(iala.processor).to eq(Metanorma::Iala::Processor)
-    expect(iala.processor.new.converter_backend).to eq(:iho)
+    expect(converter_backend(iala.processor)).to eq(:iho)
   end
 
   it "renders an ISO document through the table-resolved renderer" do

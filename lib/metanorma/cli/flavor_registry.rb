@@ -294,10 +294,17 @@ module Metanorma
           backend if backend && backend.to_sym != type_sym.to_sym
         end
 
+        # The converter backend a flavor's processor declares. The core
+        # renamed the accessor from asciidoctor_backend to converter_backend
+        # (metanorma ebd26947c); read either until the CLI requires the
+        # renamed core.
         def processor_backend(processor)
           return unless processor.is_a?(Metanorma::Processor)
+          if processor.respond_to?(:converter_backend)
+            return processor.converter_backend
+          end
 
-          processor.converter_backend
+          processor.asciidoctor_backend
         end
 
         # Core offers these to every flavor (json, mko) outside the
