@@ -2,6 +2,7 @@
 
 require "json"
 require "metanorma/cli/errors"
+require "metanorma/cli/compile_options"
 
 module Metanorma
   module Cli
@@ -21,15 +22,16 @@ module Metanorma
     # {#add_log_event}. Without the options nothing is configured and a
     # compile behaves as before.
     class PreconoOutput
-      LEVELS = %w[trace debug info warn error fatal].freeze
-      DEFAULT_LEVEL = "info"
+      LEVELS = CompileOptions::LOG_LEVELS
+      DEFAULT_LEVEL = CompileOptions::DEFAULT_LOG_LEVEL
 
       attr_reader :diagnostics_path, :log_path, :log_level
 
       def initialize(options = {})
-        @diagnostics_path = path_option(options, :diagnostics_jsonl)
-        @log_path = path_option(options, :log_jsonl)
-        @log_level = level_option(options)
+        @options = CompileOptions.from(options)
+        @diagnostics_path = @options.diagnostics_jsonl
+        @log_path = @options.log_jsonl
+        @log_level = @options.log_level
         @diagnostics = []
         @log_io = nil
         @log_configured = false
@@ -47,7 +49,7 @@ module Metanorma
         diagnostics? || log?
       end
 
-      # Open the log file and wire the main Ractor's Precono channels to
+      # Open the log file and wire the Main Ractor's Precono channels to
       # it. No-op without --log-jsonl.
       def start
         return self unless log?
@@ -74,7 +76,20 @@ module Metanorma
 
         Metanorma::Log.configure do |config|
           config.channel("*").level = level
-          config.sink = sink
+          config.channel("*").add_sink(sink)
+        end
+      end
+
+      # Append a CLI diagnostic (CLI_* code) to the run's diagnostics
+      # file when --diagnostics-jsonl named one.
+      def self.append_diagnostic(options, diagnostic)
+        return unless options && diagnostic
+
+        path = CompileOptions.from(options).diagnostics_jsonl
+        return unless path
+
+        File.open(path, "a") do |io|
+          io.puts(JSON.generate(diagnostic.to_h))
         end
       end
 
@@ -101,16 +116,26 @@ module Metanorma
         self
       end
 
-      # Write the accumulated diagnostics and restore the default Precono
+      # Write the accumulated diagnostics and restore the CLI's Precono
       # log configuration; always closes the log file.
       def finish
         write_diagnostics if diagnostics?
-        Metanorma::Log.reset! if @log_configured && defined?(Metanorma::Log)
+        restore_log_configuration
       ensure
         close_log
       end
 
       private
+
+      def restore_log_configuration
+        return unless @log_configured
+
+        if defined?(Metanorma::Cli::Log)
+          Metanorma::Cli::Log.install!
+        elsif defined?(Metanorma::Log)
+          Metanorma::Log.reset!
+        end
+      end
 
       def write_diagnostics
         File.open(@diagnostics_path, "w") do |io|
@@ -131,26 +156,6 @@ module Metanorma
         @log_io&.close
         @log_io = nil
         @log_configured = false
-      end
-
-      def path_option(options, key)
-        value = options[key] || options[key.to_s]
-        value = value.to_s.strip
-        value.empty? ? nil : value
-      end
-
-      def level_option(options)
-        value = (options[:log_level] || options["log_level"])
-          .to_s.strip.downcase
-        return DEFAULT_LEVEL if value.empty?
-
-        value = "warn" if value == "warning"
-        unless LEVELS.include?(value)
-          raise Errors::InvalidArgumentsError,
-                "Unknown --log-level #{value.inspect}: expected one " \
-                "of #{LEVELS.join(', ')}"
-        end
-        value
       end
     end
   end

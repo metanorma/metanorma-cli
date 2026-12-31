@@ -2,6 +2,7 @@
 
 # rubocop:disable RSpec/ExampleLength, RSpec/MultipleExpectations
 require "spec_helper"
+require "metanorma"
 require "tmpdir"
 require "fileutils"
 require "json"
@@ -76,9 +77,11 @@ RSpec.describe Metanorma::Cli::Command, "#compile" do
         expect(Precono.validate("log_event", record)).to be_empty
       end
       expect(events.map { |record| record["channel"] }.uniq)
-        .to eq ["metanorma.compile"]
-      expect(events.map { |record| record["attributes"]["metanorma.phase"] })
-        .to include("semantic", "html", "total")
+        .to include("metanorma.compile", "metanorma.cli.progress")
+      phases = events
+        .select { |record| record["channel"] == "metanorma.compile" }
+        .map { |record| record["attributes"]["metanorma.phase"] }
+      expect(phases).to include("semantic", "html", "total")
     end
 
     it "collects both documents' records over the Ractor worker pool" do
@@ -110,7 +113,12 @@ RSpec.describe Metanorma::Cli::Command, "#compile" do
       events.each do |record|
         expect(Precono.validate("log_event", record)).to be_empty
       end
-      sources = events.map { |record| record["attributes"]["metanorma.source"] }
+      compile_events = events.select do |record|
+        record["channel"] == "metanorma.compile"
+      end
+      sources = compile_events.map do |record|
+        record["attributes"]["metanorma.source"]
+      end
       expect(sources.uniq).to contain_exactly("first.adoc", "second.adoc")
     end
   end

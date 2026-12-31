@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "metanorma/cli/output"
+require_relative "log"
 
 module Metanorma
   module Cli
@@ -29,7 +29,7 @@ module Metanorma
       autoload :JsonRenderer, "metanorma/cli/progress/json_renderer"
 
       class << self
-        def mode(explicit: nil, io: Metanorma::Cli::Output.out, env: ENV)
+        def mode(explicit: nil, io: $stdout, env: ENV)
           value = (explicit || env["METANORMA_PROGRESS"]).to_s.strip.downcase
           return value.to_sym if MODES.include?(value)
 
@@ -41,17 +41,21 @@ module Metanorma
             !env.key?("CI")
         end
 
-        def build(mode: nil, io: Metanorma::Cli::Output.out, env: ENV)
-          renderer_for(self.mode(explicit: mode, io: io, env: env),
+        # Build the progress renderer for +mode+ (auto-detected from +io+
+        # when nil). Without an explicit +io+, plain and JSON lines are
+        # emitted on the CLI's metanorma.cli.progress channel.
+        def build(mode: nil, io: nil, env: ENV)
+          renderer_for(self.mode(explicit: mode, io: io || $stdout, env: env),
                        io: io, env: env)
         end
 
-        def renderer_for(mode, io:, env:)
+        def renderer_for(mode, io: nil, env: ENV) # rubocop:disable Metrics/CyclomaticComplexity
           case mode
-          when :tty then tty_renderer(io, env)
+          when :tty then tty_renderer(io || $stdout, env)
           when :plain
-            PlainRenderer.new(io: io, glyphs: Glyphs.for(env: env))
-          when :json then JsonRenderer.new(io: io)
+            PlainRenderer.new(io: io || Log.progress_io,
+                              glyphs: Glyphs.for(env: env))
+          when :json then JsonRenderer.new(io: io || Log.progress_io)
           else NullRenderer.new
           end
         end

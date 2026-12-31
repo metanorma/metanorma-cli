@@ -8,8 +8,8 @@ require "yaml"
 
 require_relative "changes/report"
 require_relative "changes/source"
-require "metanorma/cli/output"
 require "metanorma/cli/ui"
+require "metanorma/cli/log"
 
 module Metanorma
   module Cli
@@ -41,7 +41,7 @@ module Metanorma
         end
 
         # @return [Integer] exit status (0 report written, 2 error)
-        def run(out = Metanorma::Cli::Output.out)
+        def run(out = Metanorma::Cli::Log.output)
           out.puts Report.new(report, @options).render
           EXIT_OK
         rescue StandardError => e

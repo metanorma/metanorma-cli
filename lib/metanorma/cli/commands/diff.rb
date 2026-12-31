@@ -1,5 +1,4 @@
 require "json"
-require "metanorma/cli/output"
 require "metanorma/cli/ui"
 
 module Metanorma
@@ -31,7 +30,7 @@ module Metanorma
 
         # @return [Integer] exit status (0 equivalent / 1 different /
         #   2 error); output goes to the given IO (default the CLI output)
-        def run(out = Metanorma::Cli::Output.out)
+        def run(out = Metanorma::Cli::Log.output)
           return EXIT_ERROR unless files_exist?
 
           require "canon"
@@ -138,7 +137,7 @@ module Metanorma
         def color?
           return false if @options[:color] == false
 
-          out = Metanorma::Cli::Output.out
+          out = Metanorma::Cli::Log.output
           out.respond_to?(:tty?) && out.tty?
         end
 

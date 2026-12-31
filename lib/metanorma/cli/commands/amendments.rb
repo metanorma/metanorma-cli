@@ -28,7 +28,7 @@ module Metanorma
         end
 
         # @return [Integer] exit status (0 report written, 2 error)
-        def run(out = Metanorma::Cli::Output.out)
+        def run(out = Metanorma::Cli::Log.output)
           out.puts Changes::Report.new(report, @options).render
           EXIT_OK
         rescue StandardError => e

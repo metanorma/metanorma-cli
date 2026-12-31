@@ -1,11 +1,13 @@
 # frozen_string_literal: true
 
+require_relative "../log"
+
 module Metanorma
   module Cli
     module Progress
       # Non-TTY renderer: one line per completed document plus a summary.
       class PlainRenderer
-        def initialize(glyphs:, io: $stdout)
+        def initialize(glyphs:, io: Log.progress_io)
           @io = io
           @glyphs = glyphs
           @mutex = Mutex.new

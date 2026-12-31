@@ -1,13 +1,14 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "../log"
 
 module Metanorma
   module Cli
     module Progress
       # NDJSON renderer for editor / CI integration.
       class JsonRenderer
-        def initialize(io: $stdout)
+        def initialize(io: Log.progress_io)
           @io = io
           @mutex = Mutex.new
         end
