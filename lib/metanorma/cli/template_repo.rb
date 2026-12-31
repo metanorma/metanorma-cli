@@ -1,14 +1,10 @@
 require "yaml"
-require "metanorma-utils"
-
-# require "metanorma/cli/stringify_all_keys"
+require "fileutils"
+require_relative "keys"
 
 module Metanorma
   module Cli
     class TemplateRepo
-      Hash.include Metanorma::Utils::Hash
-      Array.include Metanorma::Utils::Array
-
       def initialize(options = {})
         @name = options.fetch(:name)
         @source = options.fetch(:source)
@@ -33,7 +29,7 @@ module Metanorma
       attr_reader :name, :source, :type, :overwrite
 
       def templates
-        @templates ||= YAML.load_file(template_config_file).symbolize_all_keys
+        @templates ||= Keys.symbolize(YAML.load_file(template_config_file))
       end
 
       def template_config_file
@@ -51,7 +47,7 @@ module Metanorma
       end
 
       def write_to_template_config(templates)
-        shash = templates.stringify_all_keys
+        shash = Keys.stringify(templates)
         File.write(template_config_file, shash.to_yaml)
       end
 

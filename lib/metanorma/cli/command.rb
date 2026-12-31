@@ -5,7 +5,11 @@ require "metanorma/cli/generator"
 require "metanorma/cli/collection"
 require "metanorma/cli/git_template"
 require "metanorma/cli/thor_with_config"
+require "metanorma/cli/option_groups"
+require "metanorma/cli/flavor_registry"
 require "metanorma/cli/commands/config"
+require "metanorma/cli/commands/compile"
+require "metanorma/cli/commands/export_config"
 require "metanorma/cli/commands/template_repo"
 require "metanorma/cli/commands/site"
 require "metanorma/cli/commands/diff"
@@ -17,11 +21,12 @@ require "metanorma/cli/converter"
 require "metanorma/cli/rfc_converter"
 require "metanorma/cli/sts_converter"
 require "metanorma/cli/metanorma_converter"
-require_relative "flavor"
 
 module Metanorma
   module Cli
     class Command < ThorWithConfig
+      DEPENDENCY_GEMS = FlavorRegistry::DEPENDENCY_GEMS
+
       INPUT_CONVERTERS = {
         "rfc" => RfcConverter,
         "sts" => StsConverter,
@@ -48,7 +53,13 @@ module Metanorma
                         desc: "Git hosted remote or local FS template skeleton"
 
       def new(name)
-        create_new_document(name, options)
+        Generator.run(
+          name,
+          type: options[:type],
+          doctype: options[:doctype],
+          template: options[:template],
+          overwrite: options[:overwrite],
+        )
       end
 
       desc "compile FILENAME", "Compile to a metanorma document"
@@ -69,8 +80,7 @@ module Metanorma
         Run `metanorma list-doctypes` to see the formats each type supports.
       DESC
       option :type, aliases: "-t", desc: "Type of standard to generate"
-      option :extensions, aliases: "-x", type: :string,
-                          desc: "Type of extension to generate per type"
+      OptionGroups.declare(self, :compile_flags, :extensions)
       option :format, aliases: "-f", default: :asciidoc,
                       desc: "Format of source file: eg. asciidoc"
       option :file_list, type: :string,
@@ -98,19 +108,6 @@ module Metanorma
                                   "(accompanied with -t)"
       option :output_dir, aliases: "-o",
                           desc: "Directory to save compiled files"
-      option :strict, aliases: "-S", type: :boolean,
-                      desc: "Strict compilation: abort if there are any errors"
-      option :no_valid, type: :boolean, default: false,
-                        desc: "Skip document validation"
-      option :agree_to_terms,
-             type: :boolean,
-             desc: "Agree / Disagree with all third-party licensing terms " \
-                   "presented (WARNING: do know what you are agreeing with!)"
-      option :install_fonts, type: :boolean, default: true,
-                             desc: "Install required fonts"
-      option :continue_without_fonts,
-             type: :boolean,
-             desc: "Continue processing even when fonts are missing"
       option :base_dir,
              desc: "Anchor AsciiDoc asset resolution and the include " \
                    "jail at this directory (default: the working " \
@@ -126,9 +123,7 @@ module Metanorma
              desc: "Minimum Precono log level for --log-jsonl: trace, " \
                    "debug, info, warn, error or fatal (default: info)"
 
-      # rubocop:disable Metrics/PerceivedComplexity
-      # rubocop:disable Metrics/AbcSize
-      def compile(file_name = nil)
+      def compile(file_name = nil) # rubocop:disable Metrics/AbcSize, Metrics/PerceivedComplexity
         if options[:version]
           invoke(:version, [], type: options[:type], format: options[:format])
 
@@ -136,42 +131,24 @@ module Metanorma
           invoke(:log_messages, [], type: options[:type], agree_to_terms: true)
 
         elsif file_name || options[:file_list]
-          compile_documents(compile_corpus(file_name))
+          Commands::Compile.new(options).run(file_name)
 
         else
           compile_without_input
         end
       end
-      # rubocop:enable Metrics/AbcSize
-      # rubocop:enable Metrics/PerceivedComplexity
 
       desc "collection FILENAME", "Render HTML pages from XML/YAML colection"
       option :format, aliases: "-x", type: :string, desc: "Formats to generate"
       option :output_folder, aliases: "-w",
                              desc: "Directory to save compiled files"
       option :coverpage, aliases: "-c", desc: "Liquid template"
-      option :agree_to_terms,
-             type: :boolean,
-             desc: "Agree / Disagree with all third-party licensing terms " \
-                   "presented (WARNING: do know what you are agreeing with!)"
-      option :install_fonts, type: :boolean, default: true,
-                             desc: "Install required fonts"
-      option :continue_without_fonts,
-             type: :boolean,
-             desc: "Continue processing even when fonts are missing"
-      option :strict, aliases: "-S", type: :boolean,
-                      desc: "Strict compilation: abort if there are any errors"
-      option :no_valid, type: :boolean, default: false,
-                        desc: "Skip document validation"
-      option :changed_since, type: :string,
-                             desc: "Git ref: rebuild only the documents " \
-                                   "whose sources changed since it, keeping " \
-                                   "the existing output of the others"
+      OptionGroups.declare(self, :compile_flags, :changed_since)
 
       def collection(filename = nil)
         if filename
           coll_options = options.dup
-          coll_options[:compile] = filter_compile_options(coll_options)
+          coll_options[:compile] = options
           Metanorma::Cli::Collection.render(filename, coll_options)
         else
           UI.say("Need to specify a file to process")
@@ -295,9 +272,9 @@ module Metanorma
                       desc: "Format of source file: eg. asciidoc"
 
       def version
-        Metanorma::Cli.load_flavors
-        backend_version(options[:type]) || supported_backends
-        options[:type] or dependencies_versions
+        FlavorRegistry.version_lines(options[:type]).each do |line|
+          UI.say(line)
+        end
       rescue NameError => e
         UI.say(e)
       end
@@ -320,17 +297,18 @@ module Metanorma
 
       desc "list-extensions", "List supported extensions"
       def list_extensions(type = nil)
-        single_type_extensions(type) || all_type_extensions
+        FlavorRegistry.extensions_lines(type).each { |line| UI.say(line) }
       end
 
       desc "list-doctypes", "List supported doctypes"
       def list_doctypes(type = nil)
-        print_doctypes_table(type)
+        header, rows = FlavorRegistry.doctypes_table(type)
+        UI.table(header, rows)
       end
 
       desc "export-config", "Export flvor configuration"
       def export_config(type = nil)
-        export_config_flavor(type)
+        Commands::ExportConfig.new(type).run
       end
 
       desc "template-repo", "Manage metanorma templates repository"
@@ -339,7 +317,8 @@ module Metanorma
       desc "site", "Manage site for metanorma collections"
       subcommand :site, Metanorma::Cli::Commands::Site
 
-      desc "release SUBCOMMAND ...", "Document registry commands (metanorma-release)"
+      desc "release SUBCOMMAND ...",
+           "Document registry commands (metanorma-release)"
       subcommand :release, Metanorma::Release::CLI
 
       desc "config", "Manage configuration file"
@@ -350,6 +329,16 @@ module Metanorma
       end
 
       private
+
+      # Nothing to compile from: either the caller named options but no
+      # document, or wants the usage.
+      def compile_without_input
+        if options.keys.size >= 2
+          UI.say("Need to specify a file to process")
+        else
+          invoke :help
+        end
+      end
 
       def converter_for(inputfile)
         format = input_format(inputfile)

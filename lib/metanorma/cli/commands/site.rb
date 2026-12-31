@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 require "pathname"
-require "metanorma/cli/site_generator"
 require "metanorma/cli/thor_with_config"
+require "metanorma/cli/option_groups"
 
 module Metanorma
   module Cli
@@ -24,22 +24,25 @@ module Metanorma
 
         option :output_filename_template,
                default: nil,
-               desc: "Liquid template to generate output filenames" \
-                     " (using Relaton model)"
+               desc: "Liquid template to generate output filenames " \
+                     "(using Relaton model)"
 
-        option :agree_to_terms,
-               type: :boolean,
-               desc: "Agree / Disagree with all third-party licensing" \
-                     " terms presented (WARNING: do know what you are" \
-                     " agreeing with!)"
-        option :install_fonts,
-               type: :boolean,
-               default: true,
-               desc: "Install required fonts"
-
-        option :continue_without_fonts,
-               type: :boolean,
-               desc: "Continue processing even when fonts are missing"
+        OptionGroups.declare(
+          self, :compile_flags, :changed_since, :extensions,
+          overrides: {
+            changed_since: {
+              desc: "Git ref: in each collection, rebuild only the " \
+                    "documents whose sources changed since it, keeping " \
+                    "the existing output of the others",
+            },
+            extensions: {
+              desc: "Comma-separated list of output formats to generate " \
+                    "(e.g. html,rxl); overrides the manifest `extensions:` " \
+                    "key and any per-collection `format:`. " \
+                    "Default: all formats the flavor supports",
+            },
+          }
+        )
 
         option :stylesheet,
                aliases: "-s",
@@ -52,29 +55,6 @@ module Metanorma
                desc: "Liquid template directory " \
                      "(relative to the current working directory) " \
                      "to render site design"
-
-        option :strict,
-               aliases: "-S",
-               type: :boolean,
-               desc: "Strict compilation: abort if there are any errors"
-
-        option :no_valid,
-               type: :boolean,
-               default: false,
-               desc: "Skip document validation"
-
-        option :changed_since,
-               type: :string,
-               desc: "Git ref: in each collection, rebuild only the " \
-                     "documents whose sources changed since it, keeping " \
-                     "the existing output of the others"
-
-        option :extensions,
-               aliases: "-x",
-               desc: "Comma-separated list of output formats to generate " \
-                     "(e.g. html,rxl); overrides the manifest `extensions:` " \
-                     "key and any per-collection `format:`. " \
-                     "Default: all formats the flavor supports"
 
         # If no argument is provided, work out the base
         # path to use for calculation of full paths for
