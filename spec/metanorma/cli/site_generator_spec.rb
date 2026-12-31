@@ -4,6 +4,7 @@
 require "spec_helper"
 require "open3"
 require "tmpdir"
+require "base64"
 
 RSpec.describe Metanorma::Cli::SiteGenerator do
   describe ".generate!" do
@@ -769,6 +770,129 @@ RSpec.describe Metanorma::Cli::SiteGenerator do
             .to exist
         end
       end
+    end
+  end
+
+  # metanorma#2140: site generate's change-aware decision uses the complete
+  # input closure (document, includes/embeds/globs, update registers, local
+  # assets, compile options and toolchain) and copies local images for reused
+  # documents as well as compiled ones.
+  describe "change-aware builds" do
+    let(:root) { Pathname.new(Dir.mktmpdir("site-closure-")).realpath }
+    let(:repo_dir) { root.join("repo") }
+    let(:output_dir) { root.join("output") }
+    let(:png_one) do
+      Base64.decode64(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AA" \
+        "AAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+      )
+    end
+    let(:png_two) do
+      Base64.decode64(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgP" \
+        "AAEDAQAIicLsAAAAAElFTkSuQmCC",
+      )
+    end
+
+    before do
+      unless defined?(Metanorma::Collection::InputClosure)
+        skip "requires a metanorma gem with " \
+             "Metanorma::Collection::InputClosure"
+      end
+      repo_dir.mkpath
+      git("init", "-q")
+      write("doc.adoc", <<~ADOC)
+        = One
+        :docnumber: 1
+        :no-isobib:
+        :novalid:
+        :mn-document-class: generic
+
+        Body.
+
+        image::images/fig.png[Figure]
+      ADOC
+      write("images/fig.png", png_one, binary: true)
+      git("add", ".")
+      git("commit", "-q", "-m", "base")
+      git("tag", "base")
+    end
+
+    after { FileUtils.rm_rf(root) }
+
+    def write(path, content, binary: false)
+      file = repo_dir.join(path)
+      file.dirname.mkpath
+      binary ? File.binwrite(file, content) : File.write(file, content)
+      file
+    end
+
+    def git(*args)
+      _, err, status = Open3.capture3(
+        "git", "-C", repo_dir.to_s,
+        "-c", "user.name=Spec", "-c", "user.email=spec@example.com",
+        "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args
+      )
+      raise err unless status.success?
+    end
+
+    def generate
+      described_class.generate!(
+        repo_dir,
+        { output_dir: output_dir, changed_since: "base" },
+        { extensions: "html", novalid: true, agree_to_terms: true,
+          install_fonts: false, continue_without_fonts: true,
+          base_dir: repo_dir.to_s },
+      )
+    end
+
+    def html_path
+      output_dir.join("documents", "doc.html")
+    end
+
+    def output_image
+      output_dir.join("documents", "images", "fig.png")
+    end
+
+    def plant_output(text)
+      html_path.dirname.mkpath
+      File.write(html_path, text)
+    end
+
+    def stamp_path
+      output_dir.join(".metanorma-closure", "doc.adoc.sha256")
+    end
+
+    it "copies local images for an unchanged document too" do
+      html = %(<p>KEPT</p><img src="images/fig.png">)
+      plant_output(html)
+
+      generate
+
+      expect(html_path.read).to eq(html)
+      expect(File.binread(output_image)).to eq(png_one)
+    end
+
+    it "recompiles when a referenced local asset changes" do
+      plant_output(%(<p>KEPT</p><img src="images/fig.png">))
+      write("images/fig.png", png_two, binary: true)
+
+      generate
+
+      expect(html_path.read).not_to include("KEPT")
+      expect(html_path.read).not_to be_empty
+    end
+
+    it "recompiles when the recorded input-closure digest no longer matches" do
+      plant_output("<p>KEPT</p>")
+      generate
+      expect(stamp_path.read.strip).to match(/\A[0-9a-f]{16}\z/)
+
+      File.write(stamp_path, "0000000000000000\n")
+      generate
+
+      expect(html_path.read).not_to include("KEPT")
+      expect(stamp_path.read.strip).not_to eq("0000000000000000")
     end
   end
 end
