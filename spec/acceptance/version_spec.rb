@@ -13,8 +13,12 @@ RSpec.describe "Metanorma" do
       it "display version for that backend" do
         output = cli_output(%w(version -t iso))
 
-        expect(output).to include("Metanorma::Iso #{Metanorma::Iso::VERSION}")
-        expect(output).not_to include("Metanorma::Cc #{Metanorma::Cc::VERSION}")
+        expect(output).to include(
+          "Metanorma::Iso #{flavor_gem_version('metanorma-iso')}",
+        )
+        expect(output).not_to include(
+          "Metanorma::Cc #{flavor_gem_version('metanorma-cc')}",
+        )
         expect(output).not_to match /html2doc \d\.\d/
       end
       # rubocop:enable RSpec/MultipleExpectations
@@ -25,11 +29,17 @@ RSpec.describe "Metanorma" do
       it "display version for dependencies" do
         output = cli_output(%w(version))
 
-        expect(output).to include("Metanorma #{Metanorma::VERSION}")
+        expect(output).to include("Metanorma #{flavor_gem_version('metanorma')}")
         expect(output).to include("Metanorma::Cli #{Metanorma::Cli::VERSION}")
-        expect(output).to include("Metanorma::Iso #{Metanorma::Iso::VERSION}")
-        expect(output).to include("Metanorma::Cc #{Metanorma::Cc::VERSION}")
-        expect(output).to include("Metanorma::Ietf #{Metanorma::Ietf::VERSION}")
+        expect(output).to include(
+          "Metanorma::Iso #{flavor_gem_version('metanorma-iso')}",
+        )
+        expect(output).to include(
+          "Metanorma::Cc #{flavor_gem_version('metanorma-cc')}",
+        )
+        expect(output).to include(
+          "Metanorma::Ietf #{flavor_gem_version('metanorma-ietf')}",
+        )
         expect(output).to match /html2doc \d\.\d/
       end
       # rubocop:enable RSpec/ExampleLength, RSpec/MultipleExpectations
@@ -62,6 +72,10 @@ RSpec.describe "Metanorma" do
     Metanorma::Cli::Command::DEPENDENCY_GEMS.select do |g|
       Gem.loaded_specs.key?(g) || gem_installed?(g)
     end
+  end
+
+  def flavor_gem_version(name)
+    Gem::Specification.find_by_name(name).version
   end
 
   def gem_installed?(name)

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "bundler"
+require "pathname"
 require "metanorma/cli/ui"
 
 module Metanorma
@@ -61,6 +62,25 @@ module Metanorma
       new.load_flavors
     end
 
+    # The bundled flavor gem specs load_flavors would require, resolved
+    # without requiring the flavor gems (`metanorma version`).
+    def self.flavor_gem_specs
+      new.flavor_gem_specs
+    end
+
+    # Labels whose constant keeps a capitalised acronym.
+    ACRONYM_LABELS = { "un" => "UN", "m3aawg" => "M3AAWG" }.freeze
+
+    # The "Metanorma::Iso" style label of a flavor gem name.
+    def self.flavor_label(name)
+      short = name.delete_prefix("metanorma-")
+      acronym = ACRONYM_LABELS[short]
+      return "Metanorma::#{acronym}" if acronym
+
+      parts = short.split(/[-_]/).map(&:capitalize)
+      "Metanorma::#{parts.join('::')}"
+    end
+
     def activate
       flavors.each do |flavor_name|
         gem(flavor_name)
@@ -91,7 +111,37 @@ module Metanorma
       end
     end
 
+    def flavor_gem_specs
+      specs = bundled_specs
+      names = (flavors + bundled_private_flavor_gems).uniq
+      names.filter_map do |name|
+        spec = specs[name] || installed_spec(name)
+        spec if spec && flavor_gem?(spec, name)
+      end
+    end
+
     private
+
+    def bundled_specs
+      Bundler.load.specs.to_h { |spec| [spec.name, spec] }
+    rescue StandardError
+      {}
+    end
+
+    def installed_spec(name)
+      Gem::Specification.find_by_name(name)
+    rescue Gem::LoadError
+      nil
+    end
+
+    # A flavor gem has its own entry file; data gems shipped alongside
+    # (metanorma-ietf-data) do not.
+    def flavor_gem?(spec, name)
+      short = name.delete_prefix("metanorma-")
+      lib = Pathname.new(spec.full_gem_path).join("lib")
+      lib.join("#{name}.rb").exist? ||
+        lib.join("metanorma", "#{short}.rb").exist?
+    end
 
     # Tastes register into Metanorma::Core::Flavors at require time; the
     # registry is the single extension point behind the CLI's taste
@@ -116,12 +166,10 @@ module Metanorma
         end
       end
       specs.map(&:name).uniq.select do |name|
-        name.start_with?("metanorma-") && !name.start_with?("metanorma-plugin-") &&
-          !named.include?(name)
+        name.start_with?("metanorma-") &&
+          !name.start_with?("metanorma-plugin-") && !named.include?(name)
       end
     end
-
-    private
 
     def flavors
       @flavors ||= begin

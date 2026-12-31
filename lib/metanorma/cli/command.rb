@@ -1,9 +1,5 @@
 # frozen_string_literal: true
 
-require "metanorma/cli/compiler"
-require "metanorma/cli/generator"
-require "metanorma/cli/collection"
-require "metanorma/cli/git_template"
 require "metanorma/cli/thor_with_config"
 require "metanorma/cli/option_groups"
 require "metanorma/cli/flavor_registry"
@@ -16,7 +12,6 @@ require "metanorma/cli/commands/diff"
 require "metanorma/cli/commands/changes"
 require "metanorma/cli/commands/amendments"
 require "metanorma/release/cli"
-require "moxml"
 require "metanorma/cli/converter"
 require "metanorma/cli/rfc_converter"
 require "metanorma/cli/sts_converter"

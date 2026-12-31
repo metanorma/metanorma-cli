@@ -16,6 +16,8 @@ end
 require "bundler/setup"
 require "rspec-command"
 require "metanorma/cli"
+require "metanorma/context"
+require "metanorma/config/config"
 require "fileutils"
 require "mn2pdf"
 require "xml-c14n"

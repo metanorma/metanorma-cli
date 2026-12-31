@@ -1,4 +1,5 @@
 require "spec_helper"
+require "metanorma"
 require "json"
 require "tmpdir"
 
