@@ -297,7 +297,7 @@ module Metanorma
         def processor_backend(processor)
           return unless processor.is_a?(Metanorma::Processor)
 
-          processor.asciidoctor_backend
+          processor.converter_backend
         end
 
         # Core offers these to every flavor (json, mko) outside the

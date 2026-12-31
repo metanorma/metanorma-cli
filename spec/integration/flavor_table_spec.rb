@@ -40,15 +40,13 @@ RSpec.describe "flavor table integration" do
     expect(oiml).not_to be_nil
     expect(oiml.base_flavor).to be_nil
     expect(oiml.processor).to eq(Metanorma::Oiml::Processor)
-    expect(Metanorma::Core::FlavorLoader.asciidoctor_backend(:oiml))
-      .to eq(:iso)
+    expect(oiml.processor.new.converter_backend).to eq(:iso)
 
     pdfa = Metanorma::Core::Flavors.find(:pdfa)
     expect(pdfa).not_to be_nil
     expect(pdfa.base_flavor).to be_nil
     expect(pdfa.processor).to eq(Metanorma::Pdfa::Processor)
-    expect(Metanorma::Core::FlavorLoader.asciidoctor_backend(:pdfa))
-      .to eq(:ribose)
+    expect(pdfa.processor.new.converter_backend).to eq(:ribose)
   end
 
   it "registers the IALA direct flavor over the IHO converter backend" do
@@ -60,8 +58,7 @@ RSpec.describe "flavor table integration" do
     expect(iala).not_to be_nil
     expect(iala.base_flavor).to be_nil
     expect(iala.processor).to eq(Metanorma::Iala::Processor)
-    expect(Metanorma::Core::FlavorLoader.asciidoctor_backend(:iala))
-      .to eq(:iho)
+    expect(iala.processor.new.converter_backend).to eq(:iho)
   end
 
   it "renders an ISO document through the table-resolved renderer" do
