@@ -1,5 +1,6 @@
 require "pathname"
 require "metanorma/cli/errors"
+require "metanorma/cli/compile_options"
 
 module Metanorma
   module Cli
@@ -7,8 +8,7 @@ module Metanorma
       def initialize(file, options)
         validate_file_path(file)
         @file = file
-        @options = options
-        normalize_special_options
+        @options = CompileOptions.from(options)
       end
 
       def validate_file_path(file)
@@ -52,19 +52,16 @@ module Metanorma
         [errors, compiler.diagnostics]
       end
 
-      # CLI switches that drive the CLI's own output (--diagnostics-jsonl,
-      # --log-jsonl, --log-level) and are not metanorma compile options.
-      CLI_ONLY_OPTIONS = %i[diagnostics_jsonl log_jsonl log_level].freeze
-
       private
 
-      attr_reader :file, :options, :extract, :extensions
+      attr_reader :file, :options
 
       # @return [Array<String>]
       def compile_file
-        c = Compile.new
+        require "metanorma"
+        c = ::Metanorma::Compile.new
         begin
-          c.compile(file, serialize_options)
+          c.compile(file, options.to_engine_options)
         ensure
           @diagnostics = compiler_diagnostics(c)
         end
@@ -79,58 +76,6 @@ module Metanorma
         Array(compiler.diagnostics)
       rescue StandardError
         []
-      end
-
-      # metanorma's compile option is `novalid`; the CLI spells the switch
-      # --no-valid.
-      def serialize_options
-        serialize(options.merge(customize_options).merge(base_dir_option))
-          .tap { |opts| opts[:novalid] = opts.delete(:no_valid) if opts.key?(:no_valid) }
-      end
-
-      # Anchor AsciiDoc asset resolution and the include jail at the
-      # working directory - Asciidoctor's own default, and the pre-#489
-      # behavior - so compiles from a repository root keep resolving
-      # includes that reach above the document's directory
-      # (metanorma-cli#490; 656 of iso-10303's 658 document.adoc files
-      # include ../../templates/...). An explicit --base-dir anchors the
-      # jail where the caller wants it: the collection lane declares
-      # `base-dir: collection` there.
-      def base_dir_option
-        { base_dir: options[:base_dir] || Dir.pwd }
-      end
-
-      def customize_options
-        extract_option.merge(extension_option)
-      end
-
-      def extract_option
-        Hash.new.tap do |hash|
-          hash[:extract] = extract[0]
-          hash[:extract_type] =
-            extract.empty? ? [] : extract.map(&:to_sym)
-        end
-      end
-
-      def extension_option
-        extensions.empty? ? {} : { extension_keys: extensions.map(&:to_sym) }
-      end
-
-      def serialize(options)
-        Hash.new.tap do |hash|
-          options.each do |key, value|
-            sym = key.to_sym
-            next if CLI_ONLY_OPTIONS.include?(sym)
-
-            hash[sym] = value unless value.nil?
-          end
-        end
-      end
-
-      def normalize_special_options
-        @extract = (options.delete(:extract) || "").split(",")
-        @extensions = (options.delete(:extensions) || "").split(",")
-        options[:require] = [options[:require]] if options[:require]
       end
     end
   end

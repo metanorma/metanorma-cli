@@ -87,6 +87,39 @@ It is a consumer-side concern: do not declare it in a gem's gemspec.
 
 Refer to https://www.metanorma.org/install/usage[Metanorma CLI usage].
 
+=== Configuration and environment variables
+
+CLI options are resolved once per invocation with this precedence (highest
+first):
+
+. an explicit command-line option (e.g. `--agree-to-terms`)
+. a `METANORMA_<OPTION>` environment variable
+. the project configuration file `./.metanorma/config.yml`
+. the user configuration file `~/.metanorma/config.yml`
+. the built-in defaults
+
+Both configuration files hold a `cli:` mapping of option names to values
+(managed with `metanorma config get`, `set` and `unset`):
+
+[source,yaml]
+----
+cli:
+  agree_to_terms: true
+  install_fonts: false
+----
+
+An environment variable is named `METANORMA_` followed by the option name in
+upper case (`--no-valid` / `no_valid` is `METANORMA_NO_VALID`,
+`--output-dir` is `METANORMA_OUTPUT_DIR`). Boolean options accept `true`,
+`false`, `1`, `0`, `yes`, `no`, `on` and `off`; numeric options accept an
+integer; other options take the value as given. An explicit command-line
+option always wins over the configuration files and the environment.
+
+The environment variables that configure the CLI itself rather than a
+command option are reserved and are never read as option overrides:
+`METANORMA_PROGRESS`, `METANORMA_RACTOR_WORKERS`, `METANORMA_NO_GC_TUNING`,
+`METANORMA_GC_TUNED` and `METANORMA_ASCII`.
+
 
 == Release
 
