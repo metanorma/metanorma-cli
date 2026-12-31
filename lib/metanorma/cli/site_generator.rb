@@ -3,6 +3,7 @@
 require "yaml"
 require "pathname"
 require "fileutils"
+require "digest"
 require "metanorma/site_manifest"
 
 module Metanorma
@@ -12,6 +13,9 @@ module Metanorma
       DEFAULT_ASSET_FOLDER = "documents"
       DEFAULT_SITE_INDEX = "index.html"
       DEFAULT_CONFIG_FILE = "metanorma.yml"
+      CLOSURE_STAMP_DIR = ".metanorma-closure"
+      CLOSURE_STAMP_SUFFIX = ".sha256"
+      STAMP_PATH_DOT_SEGMENTS = ["..", "."].freeze
 
       # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength
       def initialize(source_path, options = {}, compile_options = {})
@@ -218,6 +222,22 @@ module Metanorma
         results.each { |result| copy_images_for(result.file) }
         errors = results.flat_map(&:errors)
         raise Errors::FatalCompilationError, errors unless errors.empty?
+
+        copy_reused_images(files, results)
+        record_closure_stamps(files)
+      end
+
+      def copy_reused_images(files, results)
+        compiled = results.map { |result| result.file.to_s }
+        files.each do |file|
+          copy_images_for(file) unless compiled.include?(file.to_s)
+        end
+      end
+
+      def record_closure_stamps(files)
+        files.each do |file|
+          record_closure_stamp(file) unless collection_file?(file)
+        end
       end
 
       def compile_jobs(files)
@@ -232,10 +252,10 @@ module Metanorma
         end
 
         outdir = ensure_site_asset_output_sub_directory!(file_path)
+        @compile_outdirs[file_path.to_s] = outdir
         return nil if reuse_unchanged_document?(file_path, outdir)
 
         UI.info("Compiling #{file_path} ...")
-        @compile_outdirs[file_path.to_s] = outdir
         Compile::Job.new(file: file_path,
                          options: compile_file_options(file_path, outdir))
       end
@@ -246,16 +266,116 @@ module Metanorma
       # missing is compiled anyway, so the site index never links an absent
       # document. Source changes follow the collection renderer's git
       # semantics (Metanorma::Collection::ChangeSet): the document, its
-      # includes and its update-records registers all count.
+      # includes/embeds/globs, update-records registers and referenced local
+      # assets all count. A document whose input closure has unresolved
+      # dependencies is rebuilt and diagnosed; a closure-digest stamp
+      # (compile options + toolchain) differing from the recorded one also
+      # forces a rebuild (metanorma#2140).
       def reuse_unchanged_document?(file_path, outdir)
         cs = change_set
         return false unless cs
         return false if cs.changed?(file_path.to_s)
         return false unless document_output_exists?(file_path, outdir)
+        return false if unresolved_dependencies?(cs, file_path)
+        return false if closure_digest_changed?(file_path)
 
         UI.info("#{file_path} unchanged since #{@changed_since}, " \
                 "keeping its output")
         true
+      end
+
+      def unresolved_dependencies?(change_set, file_path)
+        return false unless change_set.respond_to?(:unresolved)
+
+        entries = change_set.unresolved(file_path.to_s)
+        entries.empty? and return false
+        targets = entries.map do |entry|
+          "#{entry[:directive]}::#{entry[:target]}"
+        end.uniq
+        UI.warn("Cannot resolve input dependencies for #{file_path}: " \
+                "#{targets.join(', ')}; compiling it")
+        true
+      end
+
+      # The complete input closure of a loose document: sources, resolved
+      # include/embed/glob closure, update registers, local assets, compile
+      # options and toolchain versions (metanorma#2140). Nil when the
+      # installed metanorma gem predates Metanorma::Collection::InputClosure.
+      def closure_for(file_path)
+        return nil unless defined?(::Metanorma::Collection::InputClosure)
+
+        ::Metanorma::Collection::InputClosure.new(
+          file_path.to_s,
+          root: closure_root,
+          compile_options: closure_compile_options(file_path),
+        )
+      end
+
+      # The compile's asset anchor (Asciidoctor base_dir): CLI compiles
+      # default to the working directory unless --base-dir was given.
+      def closure_root
+        (@compile_options[:base_dir] || @compile_options["base_dir"] ||
+          Dir.pwd).to_s
+      end
+
+      def closure_compile_options(file_path)
+        options = @compile_options.dup
+        options[:format] = :asciidoc
+        options[:site_generate] = true
+        options[:output_filename_template] = @output_filename_template
+        options[:extensions] = @extensions unless @extensions.empty?
+        options[:baseassetpath] = Pathname.new(file_path.to_s).dirname.to_s
+        options
+      end
+
+      def closure_digest_changed?(file_path)
+        closure = closure_for(file_path)
+        return false unless closure
+
+        stamp = closure_stamp_path(file_path)
+        File.file?(stamp) or return false
+        File.read(stamp, encoding: "UTF-8").strip != closure.digest
+      rescue SystemCallError
+        false
+      end
+
+      def record_closure_stamp(file_path)
+        return unless @changed_since
+
+        closure = closure_for(file_path)
+        return unless closure
+
+        stamp = closure_stamp_path(file_path)
+        stamp.dirname.mkpath
+        File.write(stamp, "#{closure.digest}\n", encoding: "UTF-8")
+      rescue SystemCallError
+        nil
+      end
+
+      def closure_stamp_path(file_path)
+        root = asset_directory.parent.join(CLOSURE_STAMP_DIR)
+        relative = closure_stamp_relative_path(file_path)
+        Pathname.new(
+          "#{root.join(*relative.each_filename.to_a)}#{CLOSURE_STAMP_SUFFIX}",
+        )
+      end
+
+      def closure_stamp_relative_path(file_path)
+        path = Pathname.new(file_path.to_s)
+        relative = path.relative_path_from(source_path)
+        parts = relative.each_filename.to_a
+        if parts.empty? || parts.intersect?(STAMP_PATH_DOT_SEGMENTS)
+          return external_stamp_relative_path(path)
+        end
+
+        relative
+      rescue ArgumentError
+        external_stamp_relative_path(Pathname.new(file_path.to_s))
+      end
+
+      def external_stamp_relative_path(path)
+        tag = Digest::SHA256.hexdigest(path.to_s)[0, 8]
+        Pathname.new("_external").join("#{path.basename}-#{tag}")
       end
 
       def document_output_exists?(file_path, outdir)
