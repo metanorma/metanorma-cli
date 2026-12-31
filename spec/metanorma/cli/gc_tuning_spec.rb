@@ -51,24 +51,28 @@ RSpec.describe Metanorma::Cli::GcTuning do
   end
 
   describe ".apply!" do
-    def probe(env = {})
+    def capture_probe(body, env = {})
       Dir.mktmpdir("gc-tuning-") do |dir|
         script = File.join(dir, "probe.rb")
-        File.write(script, <<~RUBY)
-          require "metanorma/cli/gc_tuning"
-
-          Metanorma::Cli::GcTuning.apply!(ARGV, __FILE__)
-
-          puts [GC.stat[:malloc_increase_bytes_limit],
-                GC.stat[:oldmalloc_increase_bytes_limit],
-                ENV.fetch("RUBY_GC_MALLOC_LIMIT", "unset"),
-                ENV.fetch("METANORMA_GC_TUNED", "unset")].join(" ")
-        RUBY
-        child_env = untuned_env.merge(env)
-        out, err, status = Open3.capture3(child_env, RbConfig.ruby, script)
+        File.write(script, body)
+        out, err, status = Open3.capture3(untuned_env.merge(env),
+                                          RbConfig.ruby, script)
         expect(status.success?).to be(true), err
         out.split
       end
+    end
+
+    def probe(env = {})
+      capture_probe(<<~RUBY, env)
+        require "metanorma/cli/gc_tuning"
+
+        Metanorma::Cli::GcTuning.apply!(ARGV, __FILE__)
+
+        puts [GC.stat[:malloc_increase_bytes_limit],
+              GC.stat[:oldmalloc_increase_bytes_limit],
+              ENV.fetch("RUBY_GC_MALLOC_LIMIT", "unset"),
+              ENV.fetch("METANORMA_GC_TUNED", "unset")].join(" ")
+      RUBY
     end
 
     def untuned_env
@@ -83,6 +87,26 @@ RSpec.describe Metanorma::Cli::GcTuning do
       }
     end
 
+    # The defaults are platform/runtime dependent (Ruby 4.0 on Windows
+    # starts with different malloc limits than 16 MiB), so capture the
+    # child's own pre-apply limits instead of asserting fixed constants.
+    def opt_out_probe
+      body = <<~RUBY
+        require "metanorma/cli/gc_tuning"
+
+        before = [GC.stat[:malloc_increase_bytes_limit],
+                  GC.stat[:oldmalloc_increase_bytes_limit]]
+        Metanorma::Cli::GcTuning.apply!(ARGV, __FILE__)
+        after = [GC.stat[:malloc_increase_bytes_limit],
+                 GC.stat[:oldmalloc_increase_bytes_limit]]
+
+        puts (before + after + [ENV.fetch("RUBY_GC_MALLOC_LIMIT", "unset"),
+                                ENV.fetch("METANORMA_GC_TUNED", "unset")]).join(" ")
+      RUBY
+      values = capture_probe(body, "METANORMA_NO_GC_TUNING" => "1")
+      { before: values[0, 2], after: values[2, 2], env: values[4, 2] }
+    end
+
     it "re-executes with the raised limits Ruby applies at boot" do
       expect(probe).to eq(%w(134217728 134217728 134217728 1))
     end
@@ -92,9 +116,11 @@ RSpec.describe Metanorma::Cli::GcTuning do
         .to eq(%w(268435456 134217728 268435456 1))
     end
 
-    it "leaves the defaults when the caller opted out" do
-      expect(probe("METANORMA_NO_GC_TUNING" => "1"))
-        .to eq(%w(16777216 16777216 unset unset))
+    it "leaves the runtime defaults when the caller opted out" do
+      result = opt_out_probe
+      expect(result[:before]).to all(match(/\A\d+\z/))
+      expect(result[:after]).to eq(result[:before])
+      expect(result[:env]).to eq(%w(unset unset))
     end
   end
 end
