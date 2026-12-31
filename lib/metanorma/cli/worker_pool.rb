@@ -2,9 +2,7 @@
 
 require "fractor"
 require "metanorma/cli/compiler"
-require "metanorma/cli/output"
 require "metanorma/cli/precono_output"
-require "metanorma/cli/progress"
 
 module Metanorma
   module Cli
@@ -35,7 +33,6 @@ module Metanorma
     # keep the sequential compile path.
     class WorkerPool
       ENV_KEY = "METANORMA_RACTOR_WORKERS"
-      TICK_SECS = 0.1
       JOIN_TIMEOUT = 5
 
       class << self
@@ -45,8 +42,13 @@ module Metanorma
         end
 
         def enabled?
-          workers.positive? && Fractor::RUBY_4_0_OR_HIGHER &&
-            ractor_gc_safe?
+          workers.positive? && pool_capable?
+        end
+
+        # Whether this Ruby can run the Ractor pool at all, independent
+        # of the configured worker count.
+        def pool_capable?
+          Fractor::RUBY_4_0_OR_HIGHER && ractor_gc_safe?
         end
 
         # Ruby on Windows before 4.1 hangs in GC while another Ractor
@@ -221,25 +223,23 @@ module Metanorma
         end
       end
 
-      def initialize(workers: self.class.workers, progress: nil,
-                     io: Metanorma::Cli::Output.out, env: ENV,
-                     precono_output: nil)
+      def initialize(workers: self.class.workers, precono_output: nil)
         @workers = workers
-        @progress_mode = progress
-        @io = io
-        @env = env
         @precono_output = precono_output
         @result_diagnostics = {}
       end
 
       # @param jobs [Array<Hash>] each { file: String, options: Hash }
-      # @return [Array<Hash>] [{ file:, errors: }, ...] in job order
-      def compile(jobs)
+      # @param progress [#record] the progress renderer the runner owns
+      # @return [Array<Hash>] [{ file:, errors:, diagnostics: }, ...] in
+      #   job order
+      def compile(jobs, progress: nil)
         return [] if jobs.empty?
+
+        raise ArgumentError, "a progress renderer is required" unless progress
 
         @result_diagnostics = {}
         files = jobs.map { |job| job[:file].to_s }
-        progress = Progress.build(mode: @progress_mode, io: @io, env: @env)
         run_monitored(jobs, files, progress)
       end
 
@@ -252,41 +252,23 @@ module Metanorma
           results = run_pool(run[:works], progress, run[:logs])
         ensure
           clean_run(run)
-          finish_run(run, progress, jobs, files, results)
         end
-        finalize_results(files, results)
+        ordered_results(files, results)
       end
 
-      def finalize_results(files, results)
-        ordered = ordered_results(files, results)
-        write_precono_diagnostics(ordered)
-        ordered
-      end
-
-      # --diagnostics-jsonl: hand the ordered per-document diagnostics to
-      # the Precono output.
-      def write_precono_diagnostics(ordered)
-        return unless precono_diagnostics?
-
-        ordered.each do |result|
-          @precono_output
-            .add_diagnostics(@result_diagnostics[result[:file]] || [])
+      def ordered_results(files, results)
+        files.map do |file|
+          { file: file, errors: results.fetch(file, []),
+            diagnostics: @result_diagnostics[file] || [] }
         end
-      end
-
-      def finish_run(run, progress, jobs, files, results)
-        progress.finish(build_summary(jobs, files, results, run[:logs],
-                                      monotonic - run[:started]))
       end
 
       def prepare_run(jobs, files, progress)
-        started = monotonic
         requests = Ractor::Port.new
         service = start_pdf_service(requests, progress)
         works = compile_works(jobs, files, requests)
-        progress.start(total: files.size, workers: @workers, files: files)
-        { started: started, requests: requests, service: service,
-          works: works, ticker: start_ticker(progress), logs: new_logs }
+        { requests: requests, service: service, works: works,
+          logs: new_logs }
       rescue Exception # rubocop:disable Lint/RescueException
         stop_pdf_service(requests, service) if service
         raise
@@ -298,11 +280,6 @@ module Metanorma
 
       def clean_run(run)
         stop_pdf_service(run[:requests], run[:service])
-        stop_ticker(run[:ticker])
-      end
-
-      def ordered_results(files, results)
-        files.map { |file| { file: file, errors: results.fetch(file, []) } }
       end
 
       def compile_works(jobs, files, pdf_requests)
@@ -408,36 +385,6 @@ module Metanorma
         progress.log(file, severity, message)
       end
 
-      def start_ticker(progress)
-        return nil unless progress.live?
-
-        control = { mutex: Mutex.new, cond: ConditionVariable.new,
-                    stopped: false }
-        control[:thread] = Thread.new { tick_loop(progress, control) }
-        control
-      end
-
-      def tick_loop(progress, control)
-        control[:mutex].synchronize do
-          until control[:stopped]
-            control[:cond].wait(control[:mutex], TICK_SECS)
-            progress.tick
-          end
-        end
-      end
-
-      def stop_ticker(control)
-        return unless control
-
-        control[:mutex].synchronize do
-          control[:stopped] = true
-          control[:cond].signal
-        end
-        join_thread(control[:thread])
-      end
-
-      # A helper thread that does not stop within the timeout is killed:
-      # a wedged sibling must never keep the CLI process alive.
       def join_thread(thread)
         thread.join(JOIN_TIMEOUT) || thread.kill
       rescue StandardError
@@ -519,34 +466,6 @@ module Metanorma
           nil
         end
         join_thread(service)
-      end
-
-      def build_summary(jobs, files, results, logs, elapsed)
-        {
-          results: ordered_results(files, results),
-          elapsed: elapsed,
-          workers: @workers,
-          logs: logs,
-          artifacts: artifacts_map(jobs, files),
-        }
-      end
-
-      def artifacts_map(jobs, files)
-        files.each_with_index.to_h do |file, index|
-          [file, artifacts_for(file, jobs[index][:options])]
-        end
-      end
-
-      def artifacts_for(file, options)
-        options = symbolize_options(options || {})
-        dir = options[:output_dir] || File.dirname(file)
-        base = File.basename(file, ".*")
-        artifact_paths(file, dir, base).select { |_, path| File.exist?(path) }
-      end
-
-      def artifact_paths(file, dir, base)
-        [["diagnostics", File.join(dir, "#{base}.diagnostics.json")],
-         ["log", File.join(File.dirname(file), "#{base}.asciidoc.log.txt")]]
       end
 
       def shareable_options(options)

@@ -2,6 +2,7 @@
 
 # rubocop:disable RSpec/ExampleLength, RSpec/MultipleExpectations
 require "spec_helper"
+require "metanorma"
 require "tmpdir"
 require "fileutils"
 

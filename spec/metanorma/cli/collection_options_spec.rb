@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "metanorma"
 
 RSpec.describe Metanorma::Cli::Collection do
   # `metanorma collection --help` parses no file, so extract_options_from_file

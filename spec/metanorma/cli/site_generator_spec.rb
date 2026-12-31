@@ -1,4 +1,5 @@
 require "spec_helper"
+require "metanorma"
 
 RSpec.describe Metanorma::Cli::SiteGenerator do
   describe ".generate!" do
@@ -81,12 +82,14 @@ RSpec.describe Metanorma::Cli::SiteGenerator do
 
         expect(Metanorma::Cli::Compiler).to have_received(:compile).with(
           sources.first.to_s,
-          baseassetpath: source_path.to_s,
-          format: :asciidoc,
-          output_dir: asset_directory,
-          output_filename_template: nil,
-          continue_without_fonts: false,
-          site_generate: true,
+          hash_including(
+            baseassetpath: source_path.to_s,
+            format: :asciidoc,
+            output_dir: asset_directory,
+            output_filename_template: nil,
+            continue_without_fonts: false,
+            site_generate: true,
+          ),
         )
 
         expect(Relaton::Cli::RelatonFile).to have_received(:concatenate).with(
@@ -105,12 +108,14 @@ RSpec.describe Metanorma::Cli::SiteGenerator do
 
         expect(Metanorma::Cli::Compiler).to have_received(:compile).with(
           sources.first.to_s,
-          baseassetpath: source_path.to_s,
-          format: :asciidoc,
-          output_dir: asset_directory,
-          output_filename_template: output_filename_template,
-          continue_without_fonts: false,
-          site_generate: true,
+          hash_including(
+            baseassetpath: source_path.to_s,
+            format: :asciidoc,
+            output_dir: asset_directory,
+            output_filename_template: output_filename_template,
+            continue_without_fonts: false,
+            site_generate: true,
+          ),
         )
       end
 
@@ -124,13 +129,15 @@ RSpec.describe Metanorma::Cli::SiteGenerator do
 
         expect(Metanorma::Cli::Compiler).to have_received(:compile).with(
           sources.first.to_s,
-          baseassetpath: source_path.to_s,
-          format: :asciidoc,
-          output_dir: asset_directory,
-          output_filename_template: nil,
-          continue_without_fonts: false,
-          progress: false,
-          site_generate: true,
+          hash_including(
+            baseassetpath: source_path.to_s,
+            format: :asciidoc,
+            output_dir: asset_directory,
+            output_filename_template: nil,
+            continue_without_fonts: false,
+            progress: false,
+            site_generate: true,
+          ),
         )
 
         expect(Relaton::Cli::RelatonFile).to have_received(:concatenate).with(
@@ -169,13 +176,15 @@ RSpec.describe Metanorma::Cli::SiteGenerator do
         sub_manifest_files.each do |manifest_file|
           expect(Metanorma::Cli::Compiler).to have_received(:compile).with(
             source_path.join(manifest_file).to_s,
-            baseassetpath: source_path.to_s,
-            format: :asciidoc,
-            output_dir: output_directory.join(asset_folder),
-            output_filename_template:
-              "your-filename-template-{{ document.docidentifier }}",
-            continue_without_fonts: false,
-            site_generate: true,
+            hash_including(
+              baseassetpath: source_path.to_s,
+              format: :asciidoc,
+              output_dir: output_directory.join(asset_folder),
+              output_filename_template:
+                "your-filename-template-{{ document.docidentifier }}",
+              continue_without_fonts: false,
+              site_generate: true,
+            ),
           )
         end
 
@@ -234,12 +243,14 @@ RSpec.describe Metanorma::Cli::SiteGenerator do
           sub_manifest_files.each do |manifest_file|
             expect(Metanorma::Cli::Compiler).to have_received(:compile).with(
               source_path.join(manifest_file).to_s,
-              baseassetpath: source_path.to_s,
-              format: :asciidoc,
-              output_dir: output_directory.join(asset_folder),
-              output_filename_template: template_output_filename,
-              continue_without_fonts: false,
-              site_generate: true,
+              hash_including(
+                baseassetpath: source_path.to_s,
+                format: :asciidoc,
+                output_dir: output_directory.join(asset_folder),
+                output_filename_template: template_output_filename,
+                continue_without_fonts: false,
+                site_generate: true,
+              ),
             )
 
             expect(Relaton::Cli::RelatonFile)

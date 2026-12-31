@@ -9,15 +9,17 @@ RSpec.describe "Metanorma" do
       out, err, status = run_cli(command)
 
       expect(status).to eq(0), err
-      expect(out).to eq("")
+      expect(out).to include("[1/1 100%]")
       expect(Metanorma::Cli::Compiler).to have_received(:compile)
         .with(
           sample_asciidoc_file,
-          format: :asciidoc,
-          type: "iso",
-          progress: false,
-          install_fonts: true,
-          no_valid: false,
+          hash_including(
+            format: :asciidoc,
+            type: "iso",
+            progress: false,
+            install_fonts: true,
+            no_valid: false,
+          ),
         )
     end
 
@@ -29,16 +31,18 @@ RSpec.describe "Metanorma" do
       out, err, status = run_cli(command)
 
       expect(status).to eq(0), err
-      expect(out).to eq("")
+      expect(out).to include("100%")
       expect(Metanorma::Cli::Compiler).to have_received(:compile).thrice
       expect(Metanorma::Cli::Compiler).to have_received(:compile)
         .with(
           sample_asciidoc_file,
-          format: :asciidoc,
-          type: "iso",
-          progress: false,
-          install_fonts: true,
-          no_valid: false,
+          hash_including(
+            format: :asciidoc,
+            type: "iso",
+            progress: false,
+            install_fonts: true,
+            no_valid: false,
+          ),
         )
     end
   end

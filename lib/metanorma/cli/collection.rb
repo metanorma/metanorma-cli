@@ -1,6 +1,8 @@
 require "yaml"
 require "date"
 require "moxml"
+require "metanorma/version"
+require_relative "compile_options"
 
 module Metanorma
   module Cli
@@ -12,6 +14,9 @@ module Metanorma
         @options = Cli.with_indifferent_access(options)
         @output_dir = @options.delete(:output_dir)
         @compile_options = @options.delete(:compile)
+        if @compile_options
+          @compile_options = CompileOptions.from(@compile_options)
+        end
         @changed_since = @options.delete(:changed_since)
       end
 
@@ -27,6 +32,7 @@ module Metanorma
       end
 
       def collection_file
+        require "metanorma"
         @collection_file ||= Metanorma::Collection.parse(file, **parse_options)
       end
 
@@ -38,6 +44,8 @@ module Metanorma
 
       def self.validate_changed_since!(ref)
         return unless ref
+
+        require "metanorma"
         return if changed_since_supported?
 
         raise UnsupportedChangedSinceError,
@@ -112,10 +120,7 @@ module Metanorma
       end
 
       def no_valid_compile?
-        return false unless @compile_options
-
-        @compile_options[:novalid] || @compile_options[:no_valid] ||
-          @compile_options["novalid"] || @compile_options["no_valid"]
+        @compile_options ? @compile_options.no_valid? : false
       end
 
       def source_folder
@@ -124,7 +129,7 @@ module Metanorma
 
       def collection_options
         @collection_options ||= {
-          compile: @compile_options,
+          compile: @compile_options&.to_override_options,
           output_folder: build_output_folder,
           coverpage: options.fetch(:coverpage, nil),
           format: collection_output_formats(options.fetch(:format, "")),
@@ -163,13 +168,15 @@ module Metanorma
         old = @options.dup
         # `--help` and invocation without a parsable options file reach
         # this with yaml_file nil; the option keys are simply absent then.
-        options_from_file = yaml_file&.slice("coverpage", "format", "output_folder") || {}
+        options_from_file = yaml_file&.slice("coverpage", "format",
+                                             "output_folder") || {}
         @options = Cli.with_indifferent_access(options_from_file)
         @options.merge!(old)
       end
 
       def xml_extract_options_from_file
-        xml = Moxml.parse(File.read(file.to_s, encoding: "UTF-8"), strict: false)
+        xml = Moxml.parse(File.read(file.to_s, encoding: "UTF-8"),
+                          strict: false)
         { "coverpage" => xml.at("//coverpage")&.text&.strip,
           "format" => xml.at("//format")&.text&.strip,
           "output_folder" => xml.at("//output_folder")&.text&.strip }.compact

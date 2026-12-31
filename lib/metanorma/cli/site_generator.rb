@@ -6,8 +6,11 @@ require "fileutils"
 # Relaton::Cli lazy-loads in the consolidated relaton gem; require its home
 # before use (the standalone relaton-cli gem loaded everything at boot,
 # which this used to rely on).
+require "relaton"
+require "relaton/bib"
 require "relaton/cli"
-require "metanorma/cli/flavor_seal"
+require "metanorma/cli/compile_options"
+require "metanorma/cli/compile"
 
 module Metanorma
   module Cli
@@ -17,8 +20,7 @@ module Metanorma
       DEFAULT_SITE_INDEX = "index.html"
       DEFAULT_CONFIG_FILE = "metanorma.yml"
 
-      # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
-      def initialize(source_path, options = {}, compile_options = {})
+      def initialize(source_path, options = {}, compile_options = {}) # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
         @collection_queue = []
         @source_path = find_realpath(source_path)
         @site_path = Pathname.new(
@@ -50,7 +52,7 @@ module Metanorma
                        Pathname.new(manifest_file).parent
                      end
 
-        @compile_options = compile_options
+        @compile_options = CompileOptions.from(compile_options)
         # Change-aware collection builds (metanorma-cli#495).
         @changed_since = options[:changed_since]
 
@@ -60,9 +62,8 @@ module Metanorma
         # supports" (the historical default).  Remove it from @compile_options
         # so it is injected explicitly and not double-handled downstream.
         @extensions = resolve_extensions
-        @compile_options.delete(:extensions)
+        @compile_options = @compile_options.except(:extensions)
       end
-      # rubocop:enable Metrics/AbcSize, Metrics/MethodLength
 
       def self.generate!(source, options = {}, compile_options = {})
         new(source, options, compile_options).generate!
@@ -105,14 +106,15 @@ module Metanorma
             metanorma_yaml_path: manifest_file.to_s,
             schemas_all_path: schemas_all_path,
             output_directory: site_path.to_s,
-            no_valid: @compile_options[:novalid] == true,
+            no_valid: @compile_options.no_valid?,
           ).run
         end
       end
 
       def schemas_all_path
         File.join(File.dirname(manifest_file.to_s),
-                  File.basename(manifest_file.to_s).gsub("metanorma", "schemas"))
+                  File.basename(manifest_file.to_s).gsub("metanorma",
+                                                         "schemas"))
       end
 
       def build_site_index(site_directory)
@@ -216,24 +218,6 @@ module Metanorma
         )
       end
 
-      # @dependency: file in file_path, from #select_source_files
-      # @output: file in asset_folder
-      def compile_file!(file_path)
-        if collection_file?(file_path)
-          @collection_queue << file_path
-          return
-        end
-
-        UI.info("Compiling #{file_path} ...")
-
-        outdir = ensure_site_asset_output_sub_directory!(file_path)
-        result = Metanorma::Cli::Compiler.compile(
-          file_path.to_s, compile_file_options(file_path, outdir),
-        )
-        copy_local_images!(file_path, outdir)
-        result
-      end
-
       # Incorporate output_filename_template so the output file can be
       # named as desired, using liquid template and Relaton LiquidDrop.
       def compile_file_options(file_path, outdir)
@@ -273,21 +257,21 @@ module Metanorma
       # @dependency: files in source_path, from #select_source_files
       # @output: files in asset_folder
       def compile_files!(files)
-        fatals = if WorkerPool.use_pool?(files.size)
-                   compile_files_in_pool!(files)
-                 else
-                   files.map { |file| compile_file!(file) }
-                 end
-        fatals.flatten!
-        fatals.compact!
+        jobs = site_jobs(files)
+        return if jobs.empty?
 
-        raise Errors::FatalCompilationError, fatals unless fatals.empty?
+        results = Compile::Runner.new(@compile_options).run_jobs(jobs)
+        copy_compiled_images(results)
+      rescue Errors::CompilationError => e
+        raise Errors::FatalCompilationError, e.errors
       end
 
-      def compile_files_in_pool!(files)
-        jobs = []
-        outdirs = {}
-        files.each do |file_path|
+      # The site compile's jobs: one per document, with its per-document
+      # output directory and site options merged into the compile options.
+      # Collection manifests are queued for #compile_collections!.
+      def site_jobs(files) # rubocop:disable Metrics/MethodLength
+        @job_outdirs = {}
+        files.filter_map do |file_path|
           if collection_file?(file_path)
             @collection_queue << file_path
             next
@@ -295,29 +279,16 @@ module Metanorma
 
           UI.info("Compiling #{file_path} ...")
           outdir = ensure_site_asset_output_sub_directory!(file_path)
-          outdirs[file_path.to_s] = outdir
-          jobs << { file: file_path.to_s,
-                    options: compile_file_options(file_path, outdir) }
+          @job_outdirs[file_path.to_s] = outdir
+          Compile::Job.new(file: file_path.to_s,
+                           options: compile_file_options(file_path, outdir))
         end
-        return [] if jobs.empty?
-
-        Metanorma::Cli.load_flavors
-        FlavorSeal.seal!(job_flavors(jobs))
-        results = WorkerPool.new.compile(jobs)
-        results.each do |result|
-          copy_local_images!(result[:file], outdirs.fetch(result[:file]))
-        end
-        results.map { |result| result[:errors] }
       end
 
-      # The flavors a site compile's pooled jobs name outright: the site
-      # compile options carry no flavor (`site generate` has no `-t`
-      # type; each document declares its own), so this is normally empty
-      # and FlavorSeal seals every registered flavor.
-      def job_flavors(jobs)
-        jobs.filter_map do |job|
-          options = job[:options] || {}
-          options[:type] || options["type"]
+      def copy_compiled_images(results)
+        results.each do |result|
+          outdir = @job_outdirs[result.file] or next
+          copy_local_images!(result.file, outdir)
         end
       end
 
@@ -483,7 +454,7 @@ module Metanorma
       def compile_collections!
         @collection_queue.compact.each do |file|
           render_options = {
-            compile: @compile_options,
+            compile: @compile_options.to_override_options,
             output_dir: asset_directory,
             site_generate: true,
           }

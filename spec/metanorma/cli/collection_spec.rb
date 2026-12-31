@@ -1,4 +1,5 @@
 require "spec_helper"
+require "metanorma"
 
 RSpec.describe Metanorma::Cli::Collection do
   describe ".render" do
