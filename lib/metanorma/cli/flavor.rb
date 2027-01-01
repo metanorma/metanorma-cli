@@ -229,7 +229,9 @@ module Metanorma
 
       def compile_document(filename, options)
         check_mko_exporter(options[:extensions])
-        Metanorma::Cli.load_flavors
+        # Compile loads the requested document type's flavor through
+        # FlavorLoader (Compile#validate_type!), so a single-document
+        # compile does not load every installed flavor gem.
         errors = Metanorma::Cli::Compiler.compile(filename, options)
         errors.each { |error| Util.log(error, :error) }
         abort if errors.any?
