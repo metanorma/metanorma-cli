@@ -2,11 +2,11 @@ module Metanorma
   module Cli
     class Command < ThorWithConfig
       DEPENDENCY_GEMS =
-        %w(html2doc isodoc metanorma-utils mn2pdf mn-requirements isodoc-i18n
+        %w(html2doc metanorma-utils mn2pdf mn-requirements
            metanorma-core metanorma-plugin-glossarist metanorma-plugin-lutaml
            metanorma-taste relaton-cli pubid glossarist fontist
            plurimath expressir xmi lutaml emf2svg unitsml
-           vectory ogc-gml oscal suma canon).freeze
+           claricle ogc-gml oscal suma canon).freeze
 
       EXPORT_CONFIG_FLAVOR_FILES = [
         "metanorma/*/*.adoc",
