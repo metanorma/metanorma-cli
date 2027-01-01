@@ -10,7 +10,7 @@ end
 
 require "simplecov"
 SimpleCov.start do
-  skip "/spec/"
+  add_filter "/spec/"
 end
 
 require "bundler/setup"

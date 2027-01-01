@@ -1,6 +1,20 @@
 require "spec_helper"
 
 RSpec.describe Metanorma::Cli::Collection do
+  it "renders a collection without --changed-since in a fresh process" do
+    with_fixture_in_tmpdir("collection1.yml", "rice-en.final.xml", "dummy.xml",
+                           "rice1-en.final.xml", "rice-amd.final.xml",
+                           "collection_cover.html") do
+      out, err, status = run_metanorma(
+        "collection", "collection1.yml", "-x", "html", "-w", "output",
+        "-c", "collection_cover.html", "--no-install-fonts", "--no-valid",
+        env: { "TMPDIR" => Dir.pwd }
+      )
+      expect(status).to be_success, out + err
+      expect(File).to exist("output/rice-en.final.html")
+    end
+  end
+
   describe ".render" do
     context "with specified options" do
       it "compiles and renders the collection files" do

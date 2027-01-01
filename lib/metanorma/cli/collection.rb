@@ -28,6 +28,7 @@ module Metanorma
       end
 
       def collection_file
+        Metanorma::Cli.load_engine!
         @collection_file ||= Metanorma::Collection.parse(file, **parse_options)
       end
 
